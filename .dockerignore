@@ -18,3 +18,5 @@ __pycache__/
 prueba.txt
 # Modelos de Ollama (GB): van en un volumen, nunca en la imagen
 ollama/
+despliegue/
+*.bak-*

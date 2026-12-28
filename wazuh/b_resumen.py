@@ -14,6 +14,8 @@ Imprime un JSON con:
 Solo biblioteca estándar. Compatible con Python 3.10.
 """
 import gzip
+import functools
+import ipaddress
 import json
 import os
 import re
@@ -44,8 +46,37 @@ def _sitio(ruta=SITIO):
         return {}
 
 
+def _prefijo_a_red(prefijo):
+    """'172.20.' -> '172.20.0.0/16' (formato antiguo de prefijo de texto)."""
+    partes = [p for p in prefijo.split(".") if p]
+    return ".".join(partes + ["0"] * (4 - len(partes))) + "/" + str(8 * len(partes))
+
+
 _S = _sitio()
-PREFIJO_RED = _S.get("prefijo_red", "198.18.")     # IPs propias de la institución
+
+
+def _redes_iniciales():
+    if _S.get("redes_propias"):
+        return _S["redes_propias"]
+    if _S.get("prefijo_red"):                       # formato antiguo
+        return [_prefijo_a_red(_S["prefijo_red"])]
+    return ["198.18.0.0/15"]
+
+
+REDES_PROPIAS = [ipaddress.ip_network(r, strict=False) for r in _redes_iniciales()]
+
+
+@functools.lru_cache(maxsize=65536)
+def es_propia(ip):
+    """IP de la institución (dentro de REDES_PROPIAS)."""
+    if not (isinstance(ip, str) and RE_IP.match(ip)):
+        return False
+    try:
+        a = ipaddress.ip_address(ip)
+    except ValueError:
+        return False
+    return any(a in r for r in REDES_PROPIAS)
+
 
 MESES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun",
          "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
@@ -131,14 +162,14 @@ def fmt(ts):
 
 
 def es_interna(ip):
-    return isinstance(ip, str) and ip.startswith(PREFIJO_RED) and bool(RE_IP.match(ip))
+    return es_propia(ip)
 
 
 def es_externa(ip):
     if not (isinstance(ip, str) and RE_IP.match(ip)):
         return False
     a, b = (int(x) for x in ip.split(".")[:2])
-    return not (ip.startswith(PREFIJO_RED) or a == 10 or a == 127 or (a == 172 and 16 <= b <= 31)
+    return not (es_propia(ip) or a == 10 or a == 127 or (a == 172 and 16 <= b <= 31)
                 or (a == 192 and b == 168))
 
 

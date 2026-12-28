@@ -7,12 +7,12 @@
 set -u
 cd "$(dirname "$0")" || exit 1
 
-HORA_ENVIO=08:00      # hora local a la que sale el correo
-HASTA=10:00           # después de esta hora ya no se reintenta
+HORA_ENVIO="${HORA_ENVIO:-08:00}"   # hora local a la que sale el correo
+HASTA="${HASTA:-10:00}"             # después de esta hora ya no se reintenta
 ESPERA_MIN=15
 LIMITE_CORRIDA=1800   # segundos máximos de trabajo por corrida (la IA en CPU tarda ~3 min)
 HOST_REF="${HOST_REF:-192.0.2.20}"   # servidor Wazuh del firewall (definir en el crontab): sin SSH, no hay red
-SMTP=smtp.gmail.com
+SMTP="${SMTP:-smtp.gmail.com}"   # servidor SMTP: se comprueba su DNS antes de cada intento
 LOG=logs/cron.log
 # rotación simple: sobre 5 MB se guarda una copia (.1) y se empieza de nuevo
 if [ -f "$LOG" ] && [ "$(stat -c %s "$LOG")" -gt 5242880 ]; then mv -f "$LOG" "$LOG.1"; fi

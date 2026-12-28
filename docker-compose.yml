@@ -10,8 +10,8 @@ services:
       - ./database:/app/database
       - ./exports:/app/exports
       - ./reports:/app/reports
-      - ${SSH_DIR:-./ssh}/id_rsa:/root/.ssh/id_rsa:ro
-      - ${SSH_DIR:-./ssh}/id_rsa.pub:/root/.ssh/id_rsa.pub:ro
+      - ${SSH_DIR:-./ssh}/${SSH_KEY:-id_rsa}:/root/.ssh/id_rsa:ro
+      - ${SSH_DIR:-./ssh}/${SSH_KEY:-id_rsa}.pub:/root/.ssh/id_rsa.pub:ro
       - ${SSH_DIR:-./ssh}/known_hosts:/root/.ssh/known_hosts:ro
     environment:
       - EMAIL_USERNAME=${EMAIL_USERNAME}

@@ -17,6 +17,7 @@ from datetime import date, datetime, timedelta
 from typing import Optional
 
 import cruce as _cruce
+import sitio
 
 DIAS = 30            # ventana de comparación
 RETENCION = 120      # días que se guardan
@@ -109,11 +110,11 @@ def _conectar(ruta: str) -> sqlite3.Connection:
 
 
 def tipo_de(ip: str, servidor_fw: Optional[bool] = None) -> str:
-    """'usuario' solo para WiFi/VPN (10.x); toda IP pública institucional cuenta como servidor
+    """'usuario' solo para WiFi/VPN (sitio.redes_usuarios); toda otra IP institucional cuenta como servidor
     aunque el firewall no la marque así (backbone, redes de gestión: equipos de la institución)."""
     if servidor_fw:
         return "servidor"
-    return "usuario" if str(ip).startswith("10.") else "servidor"
+    return "usuario" if sitio.es_usuario(ip) else "servidor"
 
 
 def guardar(ruta: str, fecha: str, filas: list) -> None:

@@ -30,6 +30,7 @@ from utils import format_alert_timestamp
 from firewall_report import FirewallReport
 import informe
 import operador
+import sitio
 import ia
 import cruce
 from pathlib import Path
@@ -51,6 +52,7 @@ class Notifier:
         self.logger = logging.getLogger("monitor")
         self.email_config = config.get("email", {})
         self.notifications_config = config.get("notifications", {})
+        sitio.aplicar(config)
 
     def notify_problems(self, status: HealthStatus, thresholds: dict) -> None:
         """
@@ -257,7 +259,7 @@ class Notifier:
         try:
             msg = MIMEMultipart("mixed")
             from_address = self.email_config.get("from_address", "")
-            msg["From"] = f"Monitor SIEM <{from_address}>"
+            msg["From"] = f"{sitio.REMITENTE} <{from_address}>"
             msg["To"] = ", ".join(recipients)
             msg["Subject"] = subject
 
@@ -460,7 +462,7 @@ class Notifier:
         try:
             msg = MIMEMultipart()
             from_address = self.email_config.get("from_address", "")
-            msg["From"] = f"Monitor SIEM <{from_address}>"
+            msg["From"] = f"{sitio.REMITENTE} <{from_address}>"
             msg["To"] = ", ".join(recipients)
             msg["Subject"] = subject
 

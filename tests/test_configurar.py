@@ -1,0 +1,252 @@
+import base64
+import json
+import os
+import stat
+import sys
+import tempfile
+import threading
+import unittest
+import urllib.error
+import urllib.request
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+
+import yaml
+
+sys.path.insert(0, str(Path(__file__).parent.parent))
+sys.path.insert(0, str(Path(__file__).parent.parent / "wazuh"))
+
+import configurar as cf  # noqa: E402
+import historial  # noqa: E402
+import sitio  # noqa: E402
+
+PNG = base64.b64encode(b"\x89PNG\r\n\x1a\n" + b"0" * 32).decode()
+LLAVES = Path(tempfile.mkdtemp())
+LLAVE = LLAVES / "resumidor"
+LLAVE.write_text("llave de prueba")
+os.chmod(LLAVE, 0o600)
+
+
+def datos(**cambios):
+    d = {
+        "organizacion": {"institucion": "Ciberseguridad Empresa X", "remitente": "Monitor SIEM",
+                         "admin_nombre": "Ana Pérez", "admin_correo": "ana@empresa.example",
+                         "encargados": "Equipo SOC\nAna Pérez"},
+        "correo": {"smtp_server": "smtp.gmail.com", "smtp_port": "587", "use_tls": True,
+                   "usuario": "alertas@empresa.example", "password": "abcd efgh 'x\" #1",
+                   "remitente_correo": "", "destinatarios": ["ana@empresa.example", "soc@empresa.example"]},
+        "wazuh": {"mismo_servidor": False, "agente_firewall": "005", "llave": str(LLAVE),
+                  "fw": {"host": "192.0.2.20", "usuario": "monitoreo", "puerto": "22", "servicios": "wazuh-manager"},
+                  "agentes": {"host": "wazuh-b.empresa.example", "usuario": "monitoreo", "puerto": 2222,
+                              "servicios": "wazuh-manager, wazuh-indexer"}},
+        "red": {"redes_propias": "203.0.113.0/24\n172.20.0.0/16", "redes_usuarios": "10.0.0.0/8",
+                "zonas_servidores": "DMZ, VLAN_PROD", "ips_ignorar_40112": ""},
+        "programacion": {"hora_envio": "07:30", "hasta": "09:00", "zona_horaria": "America/Bogota"},
+        "informe": {"pdf": True, "guia_operador": False, "retencion_dias": "90", "ia": True, "modelo": "qwen2.5:3b"},
+    }
+    for ruta, valor in cambios.items():
+        sec, *resto = ruta.split("__")
+        destino = d[sec]
+        for k in resto[:-1]:
+            destino = destino[k]
+        destino[resto[-1]] = valor
+    return cf.normalizar(d)
+
+
+class TestValidar(unittest.TestCase):
+    def test_datos_correctos(self):
+        self.assertEqual(cf.validar(datos()), {})
+
+    def test_errores_por_campo(self):
+        casos = {
+            "red.redes_propias": datos(red__redes_propias="203.0.113.0/33"),
+            "wazuh.fw.usuario": datos(wazuh__fw__usuario="root ALL=(ALL) ALL"),       # inyección en sudoers
+            "organizacion.remitente": datos(organizacion__remitente="X\r\nBcc: otro@x.com"),
+            "programacion.hasta": datos(programacion__hasta="07:00"),
+            "programacion.hora_envio": datos(programacion__hora_envio="05:00", programacion__hasta="09:00"),
+            "programacion.zona_horaria": datos(programacion__zona_horaria="Marte/Olimpo"),
+            "correo.destinatarios": datos(correo__destinatarios="no-es-correo"),
+            "wazuh.agentes.host": datos(wazuh__agentes__host="-oProxyCommand=x"),     # opción de ssh disfrazada
+            "wazuh.agente_firewall": datos(wazuh__agente_firewall="3"),
+            "correo.smtp_port": datos(correo__smtp_port="465"),                       # la app usa STARTTLS
+            "wazuh.agentes.usuario": datos(wazuh__agentes__usuario="root"),
+            "red.zonas_servidores": datos(red__zonas_servidores=""),
+            "red.redes_usuarios": datos(red__redes_usuarios="203.0.113.0/24"),           # igual a una propia
+            "wazuh.llave": datos(wazuh__llave=str(LLAVES / "no-existe")),
+            "organizacion.admin_correo": datos(organizacion__admin_correo=""),
+        }
+        for campo, d in casos.items():
+            self.assertIn(campo, cf.validar(d), campo)
+
+    def test_mismo_host_sin_marcar(self):
+        d = datos(wazuh__agentes__host="192.0.2.20", wazuh__agentes__puerto="22")
+        self.assertIn("wazuh.agentes.host", cf.validar(d))
+        self.assertNotIn("wazuh.agentes.host", cf.validar(datos(wazuh__mismo_servidor=True)))
+
+    def test_llave_publica(self):
+        self.assertIn("wazuh.llave", cf.validar(datos(wazuh__llave=str(LLAVE) + ".pub")))
+
+    def test_avisos_no_bloquean(self):
+        d = datos(correo__remitente_correo="otro@gmail.com", informe__retencion_dias="7")
+        os.chmod(LLAVE, 0o644)
+        self.addCleanup(os.chmod, LLAVE, 0o600)
+        campos = {c for c, _ in cf.advertir(d)}
+        self.assertEqual(cf.validar(d), {})
+        self.assertTrue({"correo.password", "correo.remitente_correo", "wazuh.llave",
+                         "informe.retencion_dias"} <= campos)
+        bien = {c for c, _ in cf.advertir(datos(correo__password="abcd efgh ijkl mnop"))}
+        self.assertNotIn("correo.password", bien)                          # formato de Google: sin aviso
+
+    def test_encargados_con_coma(self):
+        self.assertEqual(datos(organizacion__encargados="Pérez, Ana\nSOC")["organizacion"]["encargados"],
+                         ["Pérez, Ana", "SOC"])
+
+    def test_password_puede_mantenerse(self):
+        d = datos(correo__password="")
+        self.assertIn("correo.password", cf.validar(d))
+        self.assertNotIn("correo.password", cf.validar(d, hay_password=True))
+
+    def test_encabezado_debe_ser_png(self):
+        d = datos(); d["encabezado_png"] = base64.b64encode(b"GIF89a....").decode()
+        self.assertIn("encabezado", cf.validar(d))
+        d["encabezado_png"] = "data:image/png;base64," + PNG
+        self.assertEqual(cf.validar(d), {})
+
+
+class TestGenerar(unittest.TestCase):
+    def setUp(self):
+        self.archivos = cf.generar(datos())
+        self.cfg = yaml.safe_load(self.archivos["config.yml"])
+
+    def test_config_completa(self):
+        c = self.cfg
+        self.assertEqual(c["email"]["password"], "${EMAIL_PASSWORD}")               # el secreto no va aquí
+        self.assertEqual(c["email"]["recipient"], ["ana@empresa.example", "soc@empresa.example"])
+        self.assertEqual([s["name"] for s in c["servers"]], ["WazuhFirewall", "WazuhAgentes"])
+        self.assertEqual(c["servers"][1]["port"], 2222)
+        self.assertEqual(c["servers"][1]["services"], ["wazuh-manager", "wazuh-indexer"])
+        self.assertEqual(c["servers"][0]["ssh_key_path"], cf.LLAVE_CONTENEDOR)
+        self.assertEqual(c["firewall_report"]["server"], "WazuhFirewall")
+        self.assertEqual(c["agent_report"]["server"], "WazuhAgentes")
+        self.assertEqual(c["report"]["encargados"], ["Ana Pérez", "Equipo SOC"])    # sin duplicar al admin
+        self.assertEqual(c["report"]["retencion_dias"], 90)
+        self.assertFalse(c["report"]["guia_operador"])
+        self.assertEqual(c["ia"]["modelo"], "qwen2.5:3b")
+        self.assertEqual(c["sitio"]["redes_propias"], ["203.0.113.0/24", "172.20.0.0/16"])
+        self.assertEqual(c["sitio"]["agente_firewall"], "005")
+
+    def test_env_conserva_la_password_exacta(self):
+        env = Path(tempfile.mkdtemp()) / ".env"
+        env.write_text(self.archivos[".env"])
+        leido = cf._leer_env(env)
+        self.assertEqual(leido["EMAIL_PASSWORD"], "abcd efgh 'x\" #1")
+        self.assertEqual(leido["EMAIL_ADDRESS"], "alertas@empresa.example")           # remitente = usuario
+        self.assertEqual((leido["SSH_DIR"], leido["SSH_KEY"]), (str(LLAVES), "resumidor"))
+        try:
+            from dotenv import dotenv_values
+        except ImportError:
+            return
+        self.assertEqual(dotenv_values(env)["EMAIL_PASSWORD"], "abcd efgh 'x\" #1")
+
+    def test_archivos_de_despliegue(self):
+        a = self.archivos
+        sitio_json = json.loads(a["despliegue/resumidor_wazuh.json"])
+        self.assertEqual(sitio_json["redes_propias"], ["203.0.113.0/24", "172.20.0.0/16"])
+        self.assertEqual(sitio_json["agente_firewall"], "005")
+        self.assertIn('monitoreo ALL=(root) NOPASSWD: /usr/local/sbin/fw_resumen.py ""', a["despliegue/sudoers-fw_resumen"])
+        cron = a["despliegue/crontab.txt"]
+        for x in ("HOST_REF=192.0.2.20", "HORA_ENVIO=07:30", "HASTA=09:00", "SMTP=smtp.gmail.com", "informe_diario.sh"):
+            self.assertIn(x, cron)
+        self.assertIn("scp -P 2222", a["despliegue/PASOS.md"])
+        self.assertIn("ollama pull qwen2.5:3b", a["despliegue/PASOS.md"])
+
+    def test_mismo_servidor(self):
+        c = yaml.safe_load(cf.generar(datos(wazuh__mismo_servidor=True))["config.yml"])
+        self.assertEqual([s["name"] for s in c["servers"]], ["Wazuh"])
+        self.assertEqual(c["firewall_report"]["server"], c["agent_report"]["server"])
+
+    def test_config_generada_carga_en_la_app(self):
+        sitio.aplicar(self.cfg)
+        self.addCleanup(sitio.aplicar, {"sitio": {"institucion": "Unidad de Monitoreo y Ciberseguridad",
+                                                  "agente_firewall": "003", "zona_horaria": "America/Santiago",
+                                                  "redes_usuarios": ["10.0.0.0/8"]}})
+        import informe
+        import operador
+        self.assertEqual(informe.PIE_INSTITUCION, "Ciberseguridad Empresa X")
+        self.assertEqual(operador.AGENTE_FW, "005")
+        self.assertEqual(operador.ZONA_HORARIA, "America/Bogota")
+        self.assertEqual(historial.tipo_de("10.1.2.3"), "usuario")
+        self.assertEqual(historial.tipo_de("172.20.1.1"), "servidor")
+
+
+class TestEscribir(unittest.TestCase):
+    def test_respaldo_y_permisos(self):
+        base = Path(tempfile.mkdtemp())
+        (base / ".env").write_text("EMAIL_PASSWORD=vieja\n")
+        archivos = {".env": "EMAIL_PASSWORD=nueva\n", "config.yml": "a: 1\n", "despliegue/PASOS.md": "x"}
+        escritos = cf.escribir(archivos, base, PNG)
+        self.assertIn("assets/encabezado_propio.png", escritos)
+        respaldos = list(base.glob(".env.bak-*"))
+        self.assertEqual(len(respaldos), 1)
+        self.assertEqual(respaldos[0].read_text(), "EMAIL_PASSWORD=vieja\n")
+        for rel in (".env", "config.yml", "despliegue/PASOS.md"):
+            self.assertEqual(stat.S_IMODE(os.stat(base / rel).st_mode), 0o600, rel)
+
+    def test_password_vacia_mantiene_la_actual(self):
+        a = cf.generar(datos(correo__password=""), {"EMAIL_PASSWORD": "guardada"})
+        self.assertIn("EMAIL_PASSWORD=guardada", a[".env"])
+
+
+class TestServidor(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cf.Asistente.token = "secreto-de-prueba"
+        cls.srv = ThreadingHTTPServer(("127.0.0.1", 0), cf.Asistente)
+        cls.url = f"http://127.0.0.1:{cls.srv.server_address[1]}"
+        threading.Thread(target=cls.srv.serve_forever, daemon=True).start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.srv.shutdown()
+        cls.srv.server_close()
+
+    def pedir(self, ruta, cuerpo=None, token="secreto-de-prueba"):
+        req = urllib.request.Request(self.url + ruta, data=json.dumps(cuerpo).encode() if cuerpo is not None else None,
+                                     headers={"X-Token": token, "Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(req, timeout=5) as r:
+                return r.status, r.read().decode()
+        except urllib.error.HTTPError as e:
+            with e:
+                return e.code, e.read().decode()
+
+    def test_exige_token(self):
+        self.assertEqual(self.pedir("/", token="otro")[0], 403)
+        self.assertEqual(self.pedir("/api/validar", {}, token="")[0], 403)
+        codigo, html = self.pedir("/")
+        self.assertEqual(codigo, 200)
+        self.assertIn("Asistente de configuración", html)
+
+    def test_estado_no_expone_password(self):
+        codigo, cuerpo = self.pedir("/api/estado")
+        self.assertEqual(codigo, 200)
+        self.assertNotIn("password\": \"", cuerpo.replace('"password": ""', ""))
+
+    def test_validar_responde_errores(self):
+        codigo, cuerpo = self.pedir("/api/validar", {"red": {"redes_propias": "no-es-red"}})
+        self.assertEqual(codigo, 200)
+        self.assertIn("red.redes_propias", json.loads(cuerpo)["errores"])
+
+
+class TestRedesWazuh(unittest.TestCase):
+    def test_prefijo_antiguo_y_cidr(self):
+        import fw_resumen as F
+        self.assertEqual(F._prefijo_a_red("172.20."), "172.20.0.0/16")
+        self.assertEqual(F._prefijo_a_red("10."), "10.0.0.0/8")
+        self.assertTrue(F.es_propia("198.19.255.1"))        # valor de ejemplo 198.18.0.0/15
+        self.assertFalse(F.es_propia("8.8.8.8"))
+        self.assertFalse(F.es_propia("no-ip"))
+
+
+if __name__ == "__main__":
+    unittest.main()

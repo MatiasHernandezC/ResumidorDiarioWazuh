@@ -19,6 +19,7 @@ from typing import Optional
 
 import cruce as _cruce
 import informe
+import sitio
 
 INDICE = "wazuh-alerts-*"
 AGENTE_FW = "003"
@@ -187,7 +188,7 @@ def elementos(fw: Optional[dict], cruce: Optional[dict]) -> list:
     seguidos = {(x["ip"], x["clave"]): x["seguidos"] for x in ev.get("persistentes", []) if x["fuente"] == "fw"}
     candidatos = []
     for ip, info in (fw.get("por_ip") or {}).items():
-        if ip in vistos or ip.startswith("10."):
+        if ip in vistos or sitio.es_usuario(ip):
             continue
         temas = [t for t, v in info.get("temas", {}).items()
                  if t in AGRUPAR_FW and (v.get("acc") or 0) > 0 and _cruce._tema_util(t, v)]

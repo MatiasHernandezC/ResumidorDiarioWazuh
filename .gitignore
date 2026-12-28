@@ -21,6 +21,9 @@ known_hosts
 .ssh/
 ssh/
 resumidor_wazuh.json
+# archivos que genera configurar.py para instalar en los servidores, y respaldos
+despliegue/
+*.bak-*
 credentials*
 secrets*
 

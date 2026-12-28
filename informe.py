@@ -14,7 +14,9 @@ from typing import Optional
 
 BASE = Path(__file__).parent
 ASSETS = BASE / "assets"
-ENCABEZADO = ASSETS / "encabezado.png"          # reemplazable por el de la institución (1654x173)
+# encabezado_propio.png (lo crea configurar.py, no se versiona) reemplaza al genérico; 1654x173 px
+ENCABEZADO = next((p for p in (ASSETS / "encabezado_propio.png", ASSETS / "encabezado.png") if p.exists()),
+                  ASSETS / "encabezado.png")
 CID_ENCABEZADO = "encabezado"
 PIE_INSTITUCION = "Unidad de Monitoreo y Ciberseguridad"
 
@@ -934,7 +936,7 @@ def documento_pdf(titulo: str, subtitulo: str, encargados: list, secciones: list
     return f"""<!DOCTYPE html>
 <html lang="es"><head><meta charset="utf-8"><title>{e(titulo)} {e(subtitulo)}</title>
 <style>{CSS_BASE}{CSS_PDF}</style></head><body>
-<div class="franja"><img src="encabezado.png" alt="Encabezado"></div>
+<div class="franja"><img src="{ENCABEZADO.name}" alt="Encabezado"></div>
 <div class="portada">
   <div class="titulo">{e(titulo)}</div>
   <div class="sub">{e(subtitulo)}</div>

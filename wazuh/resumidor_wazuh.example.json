@@ -1,5 +1,6 @@
 {
-  "prefijo_red": "198.18.",
+  "redes_propias": ["198.18.0.0/15"],
+  "agente_firewall": "003",
   "zonas_servidores": ["DMZ", "Servidores", "VLAN_PROD", "VLAN_QA", "VLAN_DEV"],
   "ips_ignorar_40112": []
 }

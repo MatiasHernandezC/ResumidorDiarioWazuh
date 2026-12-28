@@ -124,7 +124,46 @@ flowchart LR
 
 ## Instalación
 
-### 1. Clonar y preparar la configuración
+### Opción A: asistente de configuración (recomendado)
+
+```bash
+git clone https://github.com/MatiasHernandezC/ResumidorDiarioWazuh.git
+cd ResumidorDiarioWazuh
+python3 configurar.py
+```
+
+Se abre en el navegador un asistente paso a paso. Pide:
+
+| Paso | Qué pide |
+|---|---|
+| **Organización** | Nombre de la unidad, remitente visible, administrador y encargados |
+| **Correo** | Servidor SMTP (con ajustes para Gmail y Microsoft 365), cuenta, contraseña de aplicación y destinatarios. Puede enviar un correo de prueba |
+| **Servidores Wazuh** | IP, usuario y puerto SSH de cada clúster (o de uno solo), llave SSH e ID del agente del firewall. Puede probar la conexión y si `sudo` ya permite los scripts |
+| **Redes** | Redes propias y de usuarios en CIDR, interfaces del firewall donde viven los servidores |
+| **Horario e informe** | Hora de envío y límite de reintentos, zona horaria, adjuntos, retención, IA local y encabezado con el logo propio |
+| **Revisar y guardar** | Resumen de todo antes de escribir |
+
+Al guardar, el asistente escribe:
+
+- `.env` y `config.yml`, con permisos 600 y un respaldo `.bak-FECHA` si ya existían.
+- `excepciones.yml`, si todavía no existe.
+- `despliegue/`, con lo necesario para los servidores Wazuh: `resumidor_wazuh.json`, los `sudoers` ya
+  completados, la línea del cron y un `PASOS.md` con los comandos exactos para terminar.
+
+El asistente solo usa la biblioteca estándar de Python y escucha únicamente en `127.0.0.1`, con un
+token aleatorio en la URL. La contraseña nunca vuelve al navegador. En un servidor sin escritorio:
+
+```bash
+ssh -L 8765:127.0.0.1:8765 usuario@servidor    # desde tu equipo
+python3 configurar.py --sin-navegador           # en el servidor; abre en tu equipo la URL que muestra
+```
+
+Para cambiar la configuración más adelante, vuelve a ejecutar el asistente: se carga con los
+valores actuales.
+
+### Opción B: configuración manual
+
+#### 1. Clonar y preparar la configuración
 
 ```bash
 git clone https://github.com/MatiasHernandezC/ResumidorDiarioWazuh.git
@@ -139,7 +178,7 @@ chmod 600 .env config.yml
 > `excepciones.yml` debe existir antes de levantar los contenedores. Si falta, Docker crea un
 > directorio con ese nombre y el montaje falla.
 
-### 2. Instalar los scripts de resumen en los servidores Wazuh
+#### 2. Instalar los scripts de resumen en los servidores Wazuh
 
 Los datos propios de la red (prefijo de IP de la institución, interfaces del firewall donde viven
 los servidores, equipos que se autentican legítimamente) no están en el código: se leen de
@@ -163,21 +202,21 @@ Prueba desde el equipo de monitoreo:
 ssh USUARIO@servidor-wazuh sudo -n /usr/local/sbin/fw_resumen.py | head -c 300
 ```
 
-### 3. Llave SSH y encabezado
+#### 3. Llave SSH y encabezado
 
 - En `.env`, `SSH_DIR` indica la carpeta con `id_rsa`, `id_rsa.pub` y `known_hosts`. Se montan en
   el contenedor en solo lectura.
 - Opcional: reemplaza `assets/encabezado.png` (1654×173 px) por el encabezado de tu institución,
   y ajusta `PIE_INSTITUCION` en `informe.py`.
 
-### 4. Levantar los servicios y descargar el modelo
+#### 4. Levantar los servicios y descargar el modelo
 
 ```bash
 sudo docker-compose up -d --build
 sudo docker-compose exec ollama ollama pull qwen2.5:7b
 ```
 
-### 5. Programar el informe diario
+#### 5. Programar el informe diario
 
 ```bash
 sudo crontab -e
@@ -227,6 +266,7 @@ Todas las consultas son de solo lectura.
 
 | Sección | Para qué sirve |
 |---|---|
+| `sitio` | Organización, remitente, administrador, redes de usuarios, agente del firewall y zona horaria |
 | `email` | Servidor SMTP y destinatarios. Las credenciales se leen de `.env` |
 | `servers` | Servidores Wazuh accesibles por SSH (host, usuario, llave) |
 | `firewall_report` | Servidor y comando del resumen del firewall |
@@ -243,6 +283,7 @@ Variables de entorno (`.env`):
 | `EMAIL_USERNAME` | Usuario SMTP |
 | `EMAIL_PASSWORD` | Contraseña SMTP (en Gmail, una contraseña de aplicación) |
 | `EMAIL_ADDRESS` | Dirección remitente |
+| `SSH_DIR`, `SSH_KEY` | Carpeta y nombre de la llave SSH que se monta en el contenedor |
 
 ## Excepciones (falsos positivos)
 
@@ -270,7 +311,9 @@ Para validar los cambios sin enviar correo, usa `--probar-cruce`.
 
 ```
 .
+├── configurar.py           # Asistente web de configuración (paso a paso)
 ├── monitor.py              # Punto de entrada y orquestación (CLI)
+├── sitio.py                # Datos de la organización (sección `sitio` de config.yml)
 ├── cruce.py                # Patrones P1–P8 firewall × agente, Kill Chain y ATT&CK
 ├── excepciones.py          # Carga y validación de falsos positivos
 ├── historial.py            # Señales diarias en SQLite: nuevo / persistente / escalando / resuelto
