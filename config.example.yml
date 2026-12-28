@@ -1,0 +1,267 @@
+# Server Monitor - Complete Configuration Example
+# Copy this file to config.yml and customize for your environment
+
+# ============================================================================
+# EMAIL CONFIGURATION
+# ============================================================================
+email:
+  enabled: true                           # Enable/disable email alerts
+  smtp_server: smtp.gmail.com             # SMTP server address
+  smtp_port: 587                          # SMTP port (usually 587 or 465)
+  use_tls: true                           # Use TLS encryption
+  username: ${EMAIL_USERNAME}             # From .env file
+  password: ${EMAIL_PASSWORD}             # From .env file (app password for Gmail)
+  from_address: ${EMAIL_ADDRESS}          # Sender email address
+  recipient:                              # List of recipients
+    - admin@example.com
+    - ops@example.com
+
+# ============================================================================
+# MONITORING THRESHOLDS
+# ============================================================================
+thresholds:
+  ram_percentage: 90                      # Alert if RAM usage > 90%
+  disk_percentage: 85                     # Alert if disk usage > 85%
+  cpu_load_avg: 10                        # Alert if load average > 10
+  min_uptime_minutes: 5                   # Alert if uptime < 5 minutes (recent reboot)
+
+# ============================================================================
+# SERVERS TO MONITOR
+# ============================================================================
+servers:
+  # Web Server
+  - name: WebServer-01
+    host: 192.168.1.10                    # IP or hostname
+    user: admin                            # SSH user
+    port: 22                               # SSH port
+    ssh_key_path: ~/.ssh/id_rsa            # Path to private key
+    timeout: 10                            # SSH connection timeout in seconds
+    enabled: true                          # Enable/disable this server
+    services:                              # Services to monitor
+      - nginx
+      - postgresql
+      - redis
+    check_logs: true                       # Check /var/log usage
+
+  # Database Server
+  - name: Database-01
+    host: 192.168.1.11
+    user: dbadmin
+    port: 22
+    ssh_key_path: ~/.ssh/id_rsa
+    timeout: 15                            # Longer timeout for slow server
+    enabled: true
+    services:
+      - postgresql
+      - postgresql-13
+      - redis
+    check_logs: true
+
+  # Application Server
+  - name: AppServer-01
+    host: 192.168.1.12
+    user: appuser
+    port: 2222                             # Custom SSH port
+    ssh_key_path: ~/.ssh/id_rsa
+    timeout: 10
+    enabled: true
+    services:
+      - docker
+      - docker.service
+      - containerd
+    check_logs: true
+
+  # Monitoring Server (optional - monitor yourself)
+  - name: Monitor-Server
+    host: 192.168.1.13
+    user: monitor
+    port: 22
+    ssh_key_path: ~/.ssh/id_rsa
+    timeout: 10
+    enabled: true
+    services:
+      - server-monitor
+    check_logs: true
+
+  # Disabled server (example)
+  # - name: OldServer
+  #   host: 192.168.1.99
+  #   user: admin
+  #   port: 22
+  #   ssh_key_path: ~/.ssh/id_rsa
+  #   timeout: 10
+  #   enabled: false                     # This server will not be monitored
+
+# ============================================================================
+# MONITORING SCHEDULE
+# ============================================================================
+schedule:
+  interval_minutes: 5                     # Check every N minutes
+  retry_on_failure: true                  # Retry failed connections
+  max_retries: 3                          # Maximum retry attempts
+
+# ============================================================================
+# LOGGING CONFIGURATION
+# ============================================================================
+logging:
+  level: INFO                             # DEBUG, INFO, WARNING, ERROR, CRITICAL
+  log_file: logs/monitor.log              # Log file path
+  max_file_size_mb: 100                   # Rotate when file exceeds this size
+  backup_count: 5                         # Number of backup log files to keep
+
+# ============================================================================
+# DATABASE CONFIGURATION (OPTIONAL)
+# ============================================================================
+database:
+  enabled: true                           # Enable/disable historical data storage
+  path: database/monitor.db               # SQLite database file path
+  # Note: Database stores:
+  #   - Health check results (memory, disk, load, etc.)
+  #   - Alert history
+  #   - Service status changes
+  #   - Allows trend analysis and reporting
+
+# ============================================================================
+# NOTIFICATIONS (OPTIONAL INTEGRATIONS)
+# ============================================================================
+notifications:
+  slack:
+    enabled: false                        # Enable Slack notifications
+    webhook_url: ${SLACK_WEBHOOK_URL}     # From .env file
+    # To setup:
+    # 1. Go to your Slack workspace settings
+    # 2. Create an Incoming Webhook
+    # 3. Copy the webhook URL to .env
+
+  teams:
+    enabled: false                        # Enable Microsoft Teams notifications
+    webhook_url: ${TEAMS_WEBHOOK_URL}     # From .env file
+    # To setup:
+    # 1. Open Microsoft Teams
+    # 2. Create an Incoming Webhook connector
+    # 3. Copy the webhook URL to .env
+
+# ============================================================================
+# EXPORT SETTINGS (OPTIONAL)
+# ============================================================================
+export:
+  json_enabled: false                     # Export results to JSON files
+  json_path: exports/                     # Directory for JSON exports
+  # Each check result is saved as JSON for integration with other tools
+
+  daily_report_enabled: false             # Generate daily email reports
+  # If enabled, sends a daily summary report to recipients
+
+# ============================================================================
+# ADVANCED CONFIGURATION (OPTIONAL)
+# ============================================================================
+
+# Optional: Custom SSH key per server
+# servers:
+#   - name: SpecialServer
+#     host: 192.168.1.50
+#     user: admin
+#     ssh_key_path: ~/.ssh/id_rsa_special  # Different key for this server
+#     port: 22
+
+# Optional: Multiple email recipients with different alert levels
+# email:
+#   recipient:
+#     - critical-alerts@example.com        # Critical issues
+#     - all-alerts@example.com             # All issues
+
+# Optional: Custom timeouts for slow networks
+# servers:
+#   - name: SlowServer
+#     timeout: 30                          # 30 second timeout
+
+# ============================================================================
+# CONFIGURATION NOTES
+# ============================================================================
+
+# Environment Variables
+# All ${VAR_NAME} placeholders are replaced with environment variables from .env
+# Example: ${EMAIL_USERNAME} will be replaced with EMAIL_USERNAME from .env
+#
+# Benefits:
+# - Credentials are not stored in this file
+# - Easy to use different credentials per environment
+# - Secure configuration management
+
+# Server Configuration
+# - name: Friendly name (used in alerts)
+# - host: IP address or hostname (must be reachable via SSH)
+# - user: SSH username (must have permission to run required commands)
+# - port: SSH port (default 22, may differ for security)
+# - ssh_key_path: Path to private key (must have chmod 600)
+# - timeout: Connection timeout in seconds
+# - enabled: Set to false to skip this server
+# - services: List of systemctl service names to monitor
+# - check_logs: Enable /var/log usage check
+
+# Thresholds
+# Alerts are sent when:
+# - RAM usage exceeds ram_percentage
+# - Disk usage exceeds disk_percentage
+# - CPU load average exceeds cpu_load_avg
+# - System uptime is less than min_uptime_minutes (indicates recent reboot)
+
+# Logging Levels
+# - DEBUG: Detailed debugging information
+# - INFO: General information messages
+# - WARNING: Warning messages
+# - ERROR: Error messages
+# - CRITICAL: Critical errors only
+
+# Tips for Best Results
+# 1. Use SSH key-based authentication (more secure)
+# 2. Set reasonable timeouts (10-15 seconds usually)
+# 3. Don't monitor too frequently (5-15 minute intervals)
+# 4. Enable database for trend analysis
+# 5. Set up email for critical alerts
+# 6. Test SSH connectivity before enabling monitoring
+# 7. Use systemd or cron to run continuously
+# 8. Monitor your monitor (include it in servers list)
+
+# ============================================================================
+# FIREWALL REPORT (Cluster C) - ejecuta fw_resumen.py en el clúster del firewall por SSH
+# ============================================================================
+firewall_report:
+  enabled: false                          # activar cuando fw_resumen.py y sudoers estén instalados
+  server: WazuhC                          # usa host/usuario/llave de ese servidor
+  command: sudo -n /usr/local/sbin/fw_resumen.py
+  timeout: 180                            # segundos: recorre ~24 h de alertas
+
+# ============================================================================
+# INFORME (correo + PDF adjunto cuando hay informe de firewall)
+# ============================================================================
+report:
+  pdf: true                               # false: todo el detalle va en el cuerpo del correo
+  retencion_dias: 180                     # borra copias en reports/ más antiguas (0 = nunca)
+  guia_operador: true                     # adjunta guia_operador_FECHA.html con consultas para Dev Tools
+  encargados:
+    - Unidad de Monitoreo y Ciberseguridad
+
+# ============================================================================
+# AGENT REPORT (Cluster B) - ejecuta b_resumen.py en el clúster de agentes por SSH; se cruza con el firewall
+# ============================================================================
+agent_report:
+  enabled: false                          # activar cuando b_resumen.py y sudoers estén instalados
+  server: WazuhB
+  command: sudo -n /usr/local/sbin/b_resumen.py
+  timeout: 240
+
+# ============================================================================
+# IA LOCAL (Ollama en docker-compose; los datos no salen del equipo)
+# ============================================================================
+ia:
+  enabled: false
+  url: http://ollama:11434
+  modelo: qwen2.5:7b                      # si falta RAM: qwen2.5:3b
+  num_ctx: 8192
+  timeout: 900                            # segundos; en CPU puede tardar varios minutos
+# ============================================================================
+# EXCEPCIONES DEL CRUCE (falsos positivos conocidos; ver excepciones.yml)
+# ============================================================================
+excepciones:
+  archivo: excepciones.yml

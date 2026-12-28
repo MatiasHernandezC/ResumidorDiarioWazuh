@@ -1,0 +1,46 @@
+services:
+  monitor:
+    build: .
+    container_name: server-monitor
+    restart: unless-stopped
+    volumes:
+      - ./config.yml:/app/config.yml:ro
+      - ./excepciones.yml:/app/excepciones.yml:ro     # editable sin rebuild
+      - ./logs:/app/logs
+      - ./database:/app/database
+      - ./exports:/app/exports
+      - ./reports:/app/reports
+      - ${SSH_DIR:-./ssh}/id_rsa:/root/.ssh/id_rsa:ro
+      - ${SSH_DIR:-./ssh}/id_rsa.pub:/root/.ssh/id_rsa.pub:ro
+      - ${SSH_DIR:-./ssh}/known_hosts:/root/.ssh/known_hosts:ro
+    environment:
+      - EMAIL_USERNAME=${EMAIL_USERNAME}
+      - EMAIL_PASSWORD=${EMAIL_PASSWORD}
+      - EMAIL_ADDRESS=${EMAIL_ADDRESS}
+      - SLACK_WEBHOOK_URL=${SLACK_WEBHOOK_URL:-}
+      - TEAMS_WEBHOOK_URL=${TEAMS_WEBHOOK_URL:-}
+    networks:
+      - monitor-net
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "100m"
+        max-file: "5"
+    entrypoint: sh -c "sleep infinity"
+
+  # Modelo de lenguaje LOCAL para el análisis del informe. Sin "ports:": no se publica
+  # en la red; solo el contenedor monitor lo alcanza (http://ollama:11434).
+  ollama:
+    image: ollama/ollama:latest
+    container_name: ollama
+    restart: unless-stopped
+    volumes:
+      - ./ollama:/root/.ollama
+    environment:
+      - OLLAMA_KEEP_ALIVE=0
+    networks:
+      - monitor-net
+
+networks:
+  monitor-net:
+    driver: bridge

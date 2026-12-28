@@ -1,0 +1,20 @@
+# Secretos y configuración: llegan por docker-compose (environment y volumen), no van en la imagen
+.env
+.env.*
+config.yml
+# Datos y estado local (van montados como volúmenes)
+logs/
+database/
+exports/
+reports/
+.alert_state.json
+# Entorno y basura de desarrollo
+.venv/
+venv/
+__pycache__/
+*.pyc
+.git/
+.github/
+prueba.txt
+# Modelos de Ollama (GB): van en un volumen, nunca en la imagen
+ollama/

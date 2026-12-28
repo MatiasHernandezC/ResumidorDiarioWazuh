@@ -1,0 +1,57 @@
+# ============================================================================
+# EXCEPCIONES DEL CRUCE (falsos positivos conocidos)
+# ============================================================================
+# Se lee en cada corrida: editar este archivo NO requiere rebuild.
+# Probar los cambios sin enviar correo:
+#   sudo docker-compose exec -T monitor python monitor.py --probar-cruce
+#
+# Cada excepción quita evidencia del cruce ANTES de buscar patrones. No borra nada de Wazuh
+# y queda listada en el PDF ("Excepciones aplicadas") con cuántos eventos suprimió.
+#
+# Campos:
+#   id         nombre corto y único (sin espacios)                         OBLIGATORIO
+#   ip         IP o red del SERVIDOR (mínimo /24); puede ser una lista     OBLIGATORIO
+#   tema       tema del FIREWALL a ignorar para esa IP: salida, acceso_remoto, mineria, malware,
+#              lateral, explotacion, ips_origen, exposicion, intrusion, ataque_recibido,
+#              navegacion, correo
+#   destino    (solo con tema) IPs, redes o texto del destino. El tema se ignora solo si TODOS
+#              sus ejemplos calzan; si aparece otro destino, se conserva.
+#   categoria  categoría del AGENTE a ignorar: webshell, web_exito, web_ataque, wp_login,
+#              persistencia, usuarios, login, puertos, archivos, recursos, sabotaje, ...
+#   regla      ID de regla del AGENTE a ignorar (ej. "100620")
+#   motivo     por qué es falso positivo, en tus palabras                  OBLIGATORIO
+#   autor      quién lo revisó                                             OBLIGATORIO
+#   creada     fecha AAAA-MM-DD (informativa)
+#   vence      fecha AAAA-MM-DD, máximo 1 año. Vencida, deja de aplicarse. OBLIGATORIO
+#
+# Hay que indicar al menos tema, categoria o regla: no existe "ignorar todo un servidor".
+# Las entradas con errores no se aplican y se avisan en el correo.
+#
+# Copia este archivo como excepciones.yml (que no se sube a git) y agrega tus casos.
+# Ejemplos (quitar el "#" para activarlos; las IPs son de documentación, RFC 5737):
+excepciones:
+#  - id: deploy-dev-github
+#    ip: [192.0.2.60, 192.0.2.62]
+#    tema: salida
+#    destino: [140.82.112.0/20]          # github.com (git por SSH)
+#    motivo: "Servidores de desarrollo hacen git pull a GitHub por SSH"
+#    autor: Nombre Apellido
+#    creada: 2026-01-01
+#    vence: 2026-04-01
+#
+#  - id: app-a-base-de-datos
+#    ip: 192.0.2.60
+#    tema: lateral
+#    destino: 198.51.100.34
+#    motivo: "La aplicación usa la base PostgreSQL de 198.51.100.34"
+#    autor: Nombre Apellido
+#    creada: 2026-01-01
+#    vence: 2026-04-01
+#
+#  - id: sitio-soft-200
+#    ip: 192.0.2.60
+#    regla: ["100620", "100622"]
+#    motivo: "El sitio responde 200 a cualquier ruta (verificado con una ruta inventada)"
+#    autor: Nombre Apellido
+#    creada: 2026-01-01
+#    vence: 2026-02-01

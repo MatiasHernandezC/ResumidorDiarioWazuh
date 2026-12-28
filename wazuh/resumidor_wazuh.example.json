@@ -1,0 +1,5 @@
+{
+  "prefijo_red": "198.18.",
+  "zonas_servidores": ["DMZ", "Servidores", "VLAN_PROD", "VLAN_QA", "VLAN_DEV"],
+  "ips_ignorar_40112": []
+}

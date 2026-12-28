@@ -1,0 +1,87 @@
+# ============================================================================
+# Secretos y configuración local (NUNCA subir)
+# Solo se versionan las plantillas: .env.example, config.example.yml y
+# excepciones.example.yml
+# ============================================================================
+.env
+.env.*
+!.env.example
+config.yml
+config.local.yml
+excepciones.yml
+
+# Llaves, certificados y credenciales
+id_rsa*
+id_ed25519*
+*.pem
+*.key
+*.p12
+*.pfx
+known_hosts
+.ssh/
+ssh/
+resumidor_wazuh.json
+credentials*
+secrets*
+
+# ============================================================================
+# Datos reales de monitoreo (IPs, alertas, usuarios): se generan en cada corrida
+# ============================================================================
+database/
+*.db
+*.db.*
+*.sqlite*
+reports/
+exports/
+logs/
+*.log
+*.log.*
+*.lock
+.alert_state.json
+*.pdf
+# encabezado propio de la institución (el del repo es genérico)
+assets/encabezado_*.png
+reporte_*.html
+reporte_semanal_*.html
+guia_operador_*.html
+
+# Muestras de alertas y salidas de pruebas manuales
+muestra*.json
+fw.json
+b.json
+*.ndjson
+prueba*.txt
+
+# Modelos y llave privada de Ollama (varios GB)
+ollama/
+
+# ============================================================================
+# Python y entornos
+# ============================================================================
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+ENV/
+build/
+dist/
+*.egg-info/
+.eggs/
+.pytest_cache/
+.coverage
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+
+# ============================================================================
+# Editores y sistema operativo
+# ============================================================================
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db

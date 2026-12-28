@@ -1,0 +1,3 @@
+# Permite a la herramienta de monitoreo leer el resumen de agentes. "" = sin argumentos.
+# Reemplaza USUARIO_MONITOREO por la cuenta SSH que usa la herramienta. Validar con: visudo -cf <archivo>
+USUARIO_MONITOREO ALL=(root) NOPASSWD: /usr/local/sbin/b_resumen.py ""
