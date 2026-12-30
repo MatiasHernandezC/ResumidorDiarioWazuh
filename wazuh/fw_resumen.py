@@ -11,7 +11,7 @@ Imprime un JSON con:
   persistentes minería/malware con dias_seguidos
   lateral      equipos con >= LATERAL_MIN destinos administrativos
   por_ip       índice por IP propia (REDES_PROPIAS) (zonas de servidores o con accionables),
-               para cruzar con el Cluster B
+               para cruzar con los agentes
   salud        último evento del agente del firewall y alertas de salud
 
 Solo biblioteca estándar. Compatible con Python 3.10.
@@ -115,6 +115,15 @@ TEMAS_REGLA = {
     "100330": "malware", "100332": "malware", "81638": "malware",
     "100161": "salud", "100162": "salud",
 }
+# --- reglas propias de la organización (configurar.py -> /etc/resumidor_wazuh.json) ---------
+# temas_regla: {"ID": "tema"}; temas_grupo: [["grupo", "tema"]] (tienen prioridad sobre los de arriba);
+# grupo_accionable / nivel_accionable: qué alertas cuentan como accionables; ignorar_reglas_fw: IDs a omitir.
+TEMAS_REGLA.update({str(k): str(v) for k, v in (_S.get("temas_regla") or {}).items()})
+TEMAS_GRUPO = [(str(g), str(t)) for g, t in (_S.get("temas_grupo") or [])] + TEMAS_GRUPO
+GRUPO_ACCIONABLE = str(_S.get("grupo_accionable") or "fw_accionable")
+NIVEL_ACCIONABLE = int(_S.get("nivel_accionable") or 0)        # 0 = solo por grupo
+IGNORAR_REGLAS_FW = {str(x) for x in _S.get("ignorar_reglas_fw") or []}
+
 # Temas en los que el sujeto es el destino (el servidor atacado o expuesto).
 SUJETO_DESTINO = {"intrusion", "exposicion", "ataque_recibido"}
 PERSISTENTES = {"mineria", "malware"}
@@ -242,13 +251,14 @@ def resumir(alertas, ahora, desde):
             salud["ejemplos_salud"].append(
                 "%s %s" % (fmt(a["_ts"]), regla.get("description", "")[:200]))
             salud["ejemplos_salud"] = salud["ejemplos_salud"][-5:]
-        if agente != AGENTE_FW:
+        if agente != AGENTE_FW or str(regla.get("id")) in IGNORAR_REGLAS_FW:
             continue
         ts = a["_ts"]
         if salud["ultimo_evento_fw"] is None or ts > salud["ultimo_evento_fw"]:
             salud["ultimo_evento_fw"] = ts
         total += 1
-        es_acc = "fw_accionable" in grupos
+        es_acc = GRUPO_ACCIONABLE in grupos or (NIVEL_ACCIONABLE > 0 and
+                                                 int(regla.get("level") or 0) >= NIVEL_ACCIONABLE)
         if es_acc:
             accionables += 1
         elif "fw_telemetria" in grupos:

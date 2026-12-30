@@ -19,6 +19,7 @@ services:
       - EMAIL_ADDRESS=${EMAIL_ADDRESS}
       - SLACK_WEBHOOK_URL=${SLACK_WEBHOOK_URL:-}
       - TEAMS_WEBHOOK_URL=${TEAMS_WEBHOOK_URL:-}
+      - IA_API_KEY=${IA_API_KEY:-}            # solo con IA externa
     networks:
       - monitor-net
     logging:

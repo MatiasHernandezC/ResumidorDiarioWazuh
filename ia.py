@@ -1,7 +1,12 @@
-"""Análisis asistido del informe con un modelo LOCAL (Ollama en la misma máquina).
+"""Análisis asistido del informe con un modelo de lenguaje.
 
-Los datos no salen del equipo: el monitor habla con el contenedor `ollama` por la
-red interna de docker-compose, sin puertos publicados.
+Proveedores (config.yml -> ia.proveedor):
+  ollama     LOCAL (por defecto): contenedor `ollama` en la red interna de docker-compose, sin
+             puertos publicados. Los datos no salen del equipo.
+  anthropic  API de Claude (https://api.anthropic.com).
+  openai     Cualquier API compatible con OpenAI (OpenAI, OpenRouter, Groq, LM Studio...), vía `url`.
+Con un proveedor externo, las IP y los nombres de servidores se reemplazan por seudónimos
+(IP_01, SRV_01) antes de enviar y se restituyen al recibir la respuesta (ia.seudonimizar: true).
 
 El texto que viene de los logs puede contener instrucciones puestas por un atacante
 (URLs, user agents). El modelo solo escribe un texto que va marcado como sugerencia;
@@ -15,7 +20,7 @@ from typing import Optional
 import requests
 
 INSTRUCCIONES = """Eres analista de un SOC universitario. Recibes, entre <datos> y </datos>,
-el resumen diario del firewall perimetral (Cluster C) y de los agentes Wazuh (Cluster B), cruzado por IP.
+el resumen diario del firewall perimetral y de los agentes Wazuh, cruzado por IP.
 
 El informe YA muestra los datos en tablas. Tu trabajo NO es repetirlos: es INTERPRETARLOS.
 
@@ -154,49 +159,105 @@ def validar(texto: str, datos: str) -> tuple:
     return texto, malas["ip"], malas["tec"]
 
 
+_RE_IPV4 = re.compile(r"(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?!\.?\d)")   # admite un punto final de oración
+EXTERNOS = {"anthropic", "openai"}
+
+
+def seudonimizar(texto: str, nombres: list) -> tuple:
+    """Reemplaza IPv4 y nombres de servidores por IP_01 / SRV_01. Devuelve (texto, {seudónimo: real})."""
+    mapa, inverso = {}, {}
+
+    def ip(m):
+        real = m.group(0)
+        if real not in inverso:
+            inverso[real] = f"IP_{len([k for k in mapa if k.startswith('IP_')]) + 1:02d}"
+            mapa[inverso[real]] = real
+        return inverso[real]
+    texto = _RE_IPV4.sub(ip, texto)
+    for i, nombre in enumerate(sorted({n for n in nombres if n and len(n) >= 3}, key=len, reverse=True), 1):
+        alias = f"SRV_{i:02d}"
+        nuevo = re.sub(rf"(?<![\w.-]){re.escape(nombre)}(?![\w-])", alias, texto)
+        if nuevo != texto:
+            mapa[alias] = nombre
+            texto = nuevo
+    return texto, mapa
+
+
+def restituir(texto: str, mapa: dict) -> str:
+    for alias in sorted(mapa, key=len, reverse=True):
+        texto = re.sub(rf"\b{alias}\b", mapa[alias], texto)
+    return texto
+
+
+def _llamar(cfg: dict, sistema: str, usuario: str) -> str:
+    """Envía el prompt al proveedor configurado y devuelve el texto. Lanza excepción si falla."""
+    proveedor = cfg.get("proveedor", "ollama")
+    timeout = int(cfg.get("timeout", 900 if proveedor == "ollama" else 180))
+    if proveedor == "anthropic":
+        r = requests.post(cfg.get("url") or "https://api.anthropic.com/v1/messages", timeout=timeout,
+                          headers={"x-api-key": cfg.get("api_key") or "", "anthropic-version": "2023-06-01",
+                                   "content-type": "application/json"},
+                          json={"model": cfg.get("modelo") or "claude-opus-5-5", "max_tokens": 2000,
+                                "system": sistema, "messages": [{"role": "user", "content": usuario}]})
+        r.raise_for_status()
+        return "".join(b.get("text", "") for b in r.json().get("content", []) if b.get("type") == "text").strip()
+    if proveedor == "openai":
+        base = (cfg.get("url") or "https://api.openai.com/v1").rstrip("/")
+        r = requests.post(base + "/chat/completions", timeout=timeout,
+                          headers={"Authorization": f"Bearer {cfg.get('api_key') or ''}"},
+                          json={"model": cfg.get("modelo"),         # sin temperature: algunos modelos no la aceptan
+                                "messages": [{"role": "system", "content": sistema},
+                                             {"role": "user", "content": usuario}]})
+        r.raise_for_status()
+        return ((r.json().get("choices") or [{}])[0].get("message") or {}).get("content", "").strip()
+    url = cfg.get("url", "http://ollama:11434").rstrip("/") + "/api/chat"
+    modelo = cfg.get("modelo", "qwen2.5:7b")
+    r = requests.post(url, timeout=timeout, json={
+        "model": modelo, "stream": False,
+        "keep_alive": 0,                       # libera la RAM al terminar
+        "options": {"temperature": 0.2, "num_ctx": int(cfg.get("num_ctx", 8192))},
+        "messages": [{"role": "system", "content": sistema}, {"role": "user", "content": usuario}],
+    })
+    if r.status_code == 404:
+        raise RuntimeError(f"el modelo '{modelo}' no está descargado "
+                           f"(docker-compose exec ollama ollama pull {modelo})")
+    r.raise_for_status()
+    return ((r.json().get("message") or {}).get("content") or "").strip()
+
+
 def analizar(cfg: dict, problemas: list, fw: Optional[dict], cruce: Optional[dict]) -> Optional[str]:
-    """Devuelve el análisis del modelo local, o None si está deshabilitado o falla."""
+    """Devuelve el análisis del modelo, o None si está deshabilitado o falla."""
     if not cfg or not cfg.get("enabled", False):
         return None
     if not (fw or cruce or problemas):
         return None
     log = logging.getLogger("monitor")
-    url = cfg.get("url", "http://ollama:11434").rstrip("/") + "/api/chat"
+    proveedor = cfg.get("proveedor", "ollama")
+    etiqueta = "IA local" if proveedor == "ollama" else f"IA externa ({proveedor})"
     d = _datos(problemas, fw, cruce)
     fichas = [f["ip"] for f in d.get("servidores_prioritarios", [])]
     tambien = _tambien_revisar(d.get("otros_casos", []))
     if not fichas:
-        log.info("IA local: sin patrones fuertes, no se consulta el modelo")
+        log.info(f"{etiqueta}: sin patrones fuertes, no se consulta el modelo")
         return "\n".join(x for x in ("- **Sin patrones fuertes hoy.**", tambien) if x)
     datos = construir_datos(problemas, fw, cruce)
-    cuerpo = {
-        "model": cfg.get("modelo", "qwen2.5:7b"),
-        "stream": False,
-        "keep_alive": 0,                       # libera la RAM al terminar
-        "options": {"temperature": 0.2, "num_ctx": int(cfg.get("num_ctx", 8192))},
-        "messages": [
-            {"role": "system", "content": INSTRUCCIONES},
-            {"role": "user", "content": "<datos>\n" + datos + "\n</datos>"},
-        ],
-    }
+    enviar, mapa = datos, {}
+    if proveedor in EXTERNOS and cfg.get("seudonimizar", True):
+        nombres = [n for s in (cruce or {}).get("servidores", []) for n in s.get("nombres", [])]
+        enviar, mapa = seudonimizar(datos, nombres)
     try:
-        r = requests.post(url, json=cuerpo, timeout=int(cfg.get("timeout", 900)))
-        if r.status_code == 404:
-            log.error(f"IA local: el modelo '{cuerpo['model']}' no está descargado "
-                      f"(docker-compose exec ollama ollama pull {cuerpo['model']})")
-            return None
-        r.raise_for_status()
-        texto = ((r.json().get("message") or {}).get("content") or "").strip()
+        texto = _llamar(cfg, INSTRUCCIONES, "<datos>\n" + enviar + "\n</datos>")
     except Exception as e:
-        log.error(f"IA local no disponible: {e}")
+        log.error(f"{etiqueta} no disponible: {e}")
         return None
+    texto = restituir(texto, mapa) if mapa else texto
     if not texto:
         return None
     texto = _limpiar(texto, fichas)
     if not texto:
-        log.error("IA local: la respuesta no tuvo el formato esperado; se omite")
+        log.error(f"{etiqueta}: la respuesta no tuvo el formato esperado; se omite")
         return None
     texto, n_ip, n_tec = validar(texto, datos)
     texto = "\n".join(x for x in (texto, tambien) if x)
-    log.info(f"IA local: análisis de {len(texto)} caracteres; marcados {n_ip} IP y {n_tec} técnicas fuera de los datos")
+    log.info(f"{etiqueta}: análisis de {len(texto)} caracteres; marcados {n_ip} IP y {n_tec} técnicas fuera de los datos")
     return texto[:4000]

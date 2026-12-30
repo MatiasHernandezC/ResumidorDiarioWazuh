@@ -9,6 +9,8 @@ defecto, así que un config.yml sin esa sección sigue funcionando igual que ant
       redes_usuarios: [10.0.0.0/8]                        # WiFi/VPN: se informan aparte
       agente_firewall: "003"                              # agente Wazuh que recibe el FortiGate
       zona_horaria: America/Santiago                      # para las consultas de la guía
+      grupo_accionable: fw_accionable                     # grupo de reglas del firewall "accionable"
+      patrones_desactivados: []                           # p. ej. [P8]
 """
 import ipaddress
 from functools import lru_cache
@@ -42,11 +44,14 @@ def aplicar(config: dict) -> None:
         REDES_USUARIOS = _redes(s.get("redes_usuarios"))
     es_usuario.cache_clear()
 
+    import cruce
     import informe
     import operador
     informe.PIE_INSTITUCION = INSTITUCION
     operador.AGENTE_FW = AGENTE_FW
     operador.ZONA_HORARIA = ZONA_HORARIA
+    operador.GRUPO_ACCIONABLE = str(s.get("grupo_accionable") or "fw_accionable")
+    cruce.DESACTIVADOS = {str(x) for x in s.get("patrones_desactivados") or []}
 
 
 @lru_cache(maxsize=65536)

@@ -46,7 +46,7 @@ class TestInforme(unittest.TestCase):
         h = informe.html_correo("2026-12-10", [], EST, fw, UMB, True, analisis_ia="Línea 1\n<img src=x>")
         self.assertNotIn("<script>x", h)
         self.assertNotIn("<img src=x>", h)
-        self.assertIn("IA local", h)
+        self.assertIn("asistido por IA", h)
 
     def test_correo_sin_pdf_trae_todo(self):
         h = informe.html_correo("2026-12-10", PROB, EST, FW, UMB, pdf_adjunto=False)

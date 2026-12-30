@@ -255,7 +255,7 @@ def _delta(actual, anterior, sube_malo) -> str:
     d = actual - anterior
     if abs(d) < 0.05:
         return "igual"
-    color = informe.NARANJO if (d > 0) == sube_malo else "#2e7d32"
+    color = informe.ALERTA if (d > 0) == sube_malo else "#2e7d32"
     return f"<b style='color:{color}'>{'▲' if d > 0 else '▼'} {_num(abs(d))}</b>"
 
 

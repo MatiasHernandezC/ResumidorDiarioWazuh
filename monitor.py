@@ -25,6 +25,7 @@ from ssh_client import SSHClient
 from checks import HealthChecker
 from notifier import Notifier
 from firewall_report import FirewallReport
+import nodos
 import cruce
 import excepciones
 import historial
@@ -120,16 +121,27 @@ class ServerMonitor:
         cfg = self.config.get(clave, {}) or {}
         if not cfg.get("enabled", False):
             return None
-        nombre = cfg.get("server", servidor_defecto)
-        server = next((s for s in self.config.get_servers() if s.get("name") == nombre), None)
-        if server is None:
-            return {"error": f"{clave}.server '{nombre}' no está en servers"}
-        try:
-            resumen = FirewallReport(server, cfg.get("command", comando_defecto),
-                                     cfg.get("timeout", 180)).fetch()
-        except Exception as e:
-            self.logger.error(f"Error obteniendo {clave}: {e}")
-            resumen = {"error": str(e)}
+        # "servers" (lista) = varios nodos del mismo clúster; solo para el resumen de agentes
+        nombres = cfg.get("servers") if clave == "agent_report" and cfg.get("servers") else \
+            [cfg.get("server", servidor_defecto)]
+        partes = []
+        for nombre in nombres:
+            server = next((s for s in self.config.get_servers() if s.get("name") == nombre), None)
+            if server is None:
+                partes.append((nombre, {"error": f"{clave}: '{nombre}' no está en servers"}))
+                continue
+            try:
+                parte = FirewallReport(server, cfg.get("command", comando_defecto),
+                                       cfg.get("timeout", 180)).fetch()
+            except Exception as e:
+                self.logger.error(f"Error obteniendo {clave} de {nombre}: {e}")
+                parte = {"error": str(e)}
+            partes.append((nombre, parte))
+        if len(partes) == 1:
+            resumen = partes[0][1]
+        else:
+            resumen = nodos.combinar_agentes(partes)
+            self.logger.info(f"{clave}: {len(resumen.get('nodos', []))} de {len(partes)} nodos respondieron")
         if resumen.get("error"):
             self.logger.error(f"{clave}: {resumen['error']}")
         elif clave == "firewall_report":

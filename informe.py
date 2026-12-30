@@ -1,8 +1,8 @@
 """Presentación del informe diario: correo HTML (resumen) y PDF (completo).
 
-Estilo tomado de los documentos de la unidad: franja de encabezado, Montserrat,
-títulos naranjos (#C85427), subtítulos gris pizarra (#394049) y tablas con
-encabezado oscuro y bordes finos (#BFBFBF).
+Estilo: franja de encabezado, Montserrat, títulos azules (#1D4ED8), subtítulos y
+encabezados de tabla azul marino (#0B1B33) y bordes finos (#CBD5E1). El rojo (#B42318)
+se reserva para lo que empeora o requiere acción.
 
 Todo texto que viene de logs o de servidores se escapa con e().
 """
@@ -20,10 +20,13 @@ ENCABEZADO = next((p for p in (ASSETS / "encabezado_propio.png", ASSETS / "encab
 CID_ENCABEZADO = "encabezado"
 PIE_INSTITUCION = "Unidad de Monitoreo y Ciberseguridad"
 
-NARANJO = "#C85427"
-PIZARRA = "#394049"
-BORDE = "#BFBFBF"
-TINTE = "#FBE9E3"
+AZUL = "#1D4ED8"        # títulos y acentos
+MARINO = "#0B1B33"      # subtítulos y encabezados de tabla
+ALERTA = "#B42318"      # lo que empeora o requiere acción
+BORDE = "#CBD5E1"
+TINTE = "#FDECEC"       # filas críticas
+FONDO = "#F3F5F9"       # fondo del correo
+CAJA = "#F5F7FB"        # tarjetas y recuadros
 
 TEMAS = {
     "intrusion": "Intrusión", "explotacion": "Explotación", "mineria": "Minería",
@@ -47,13 +50,13 @@ CATEGORIAS_B = {
 CSS_BASE = f"""
 body {{ font-family: Montserrat, Arial, Helvetica, sans-serif; font-size: 10.5pt; color: #222;
        line-height: 1.4; margin: 0; }}
-h1 {{ color: {NARANJO}; font-size: 14pt; font-weight: 700; margin: 18pt 0 6pt; }}
-h2 {{ color: {PIZARRA}; font-size: 12pt; font-weight: 700; margin: 12pt 0 4pt; }}
+h1 {{ color: {AZUL}; font-size: 14pt; font-weight: 700; margin: 18pt 0 6pt; }}
+h2 {{ color: {MARINO}; font-size: 12pt; font-weight: 700; margin: 12pt 0 4pt; }}
 p {{ margin: 0 0 6pt; }}
 ul {{ margin: 0 0 6pt; padding-left: 16pt; }}
 b, strong {{ font-weight: 700; }}
 table.t {{ width: 100%; border-collapse: collapse; font-size: 8.5pt; margin: 4pt 0 10pt; }}
-table.t th {{ background: {PIZARRA}; color: #fff; font-weight: 700; text-align: left;
+table.t th {{ background: {MARINO}; color: #fff; font-weight: 700; text-align: left;
              padding: 4pt 5pt; border: 0.5pt solid {BORDE}; }}
 table.t td {{ padding: 4pt 5pt; border: 0.5pt solid {BORDE}; vertical-align: top; }}
 table.t tr.crit td {{ background: {TINTE}; }}
@@ -61,7 +64,7 @@ table.t tr.crit td {{ background: {TINTE}; }}
         font-weight: 700; font-style: italic; color: #333; }}
 .muted {{ color: #666; }}
 .ok {{ color: #2e7d32; font-weight: 700; }}
-.mal {{ color: {NARANJO}; font-weight: 700; }}
+.mal {{ color: {ALERTA}; font-weight: 700; }}
 .nota {{ font-size: 9pt; color: #666; }}
 """
 
@@ -258,7 +261,7 @@ def consideraciones(umbrales: dict) -> str:
         "Un caso agrupa las alertas de una misma regla y un mismo equipo; se muestran hasta 3 ejemplos.</li>"
         "<li><b>Privacidad:</b> los usuarios de la VPN y los nombres de administradores se ocultan.</li>"
         "<li><b>Destinos aprobados</b> (regla 100704) no generan casos de salida no estándar.</li>"
-        "<li><b>Agentes (Cluster B):</b> alertas de nivel 7 o más de las últimas 48 h, sin el ruido "
+        "<li><b>Agentes:</b> alertas de nivel 7 o más de las últimas 48 h, sin el ruido "
         "conocido (errores web 500/503, dpkg, SCA, snap, Docker, accesos del propio SIEM). Los usuarios, "
         "RUT y el contenido de leakwatch se ocultan.</li>"
         "</ul>" + definicion_patrones()
@@ -331,7 +334,7 @@ def seccion_cruce(c: Optional[dict], limite: Optional[int] = None) -> str:
         partes.append("<h2>Otros servidores con señales graves</h2>"
                       "<p class='nota'>Accionables del firewall o alertas graves del agente que no "
                       "cumplen un patrón. Primero los que tienen señales en ambos lados.</p>"
-                      "<table class='t'><tr><th>IP</th><th>Agente</th><th>Firewall</th><th>Agente (B)</th></tr>")
+                      "<table class='t'><tr><th>IP</th><th>Agente</th><th>Firewall</th><th>Agente</th></tr>")
         for s in resto[:60]:
             agente = ", ".join(s.get("nombres") or []) if s["tiene_agente"] else "<span class='mal'>sin agente</span>"
             clase = " class='crit'" if s["ambos"] else ""
@@ -348,7 +351,7 @@ def seccion_cobertura(c: Optional[dict]) -> str:
         return ""
     cob = c["cobertura"]
     partes = [f"<p>De <b>{e(cob['servidores_vistos'])}</b> IP de zonas de servidores que aparecen en el "
-              f"firewall, <b>{e(cob['con_agente'])}</b> tienen agente en el Cluster B "
+              f"firewall, <b>{e(cob['con_agente'])}</b> tienen agente en Wazuh "
               f"(<b>{e(cob['porcentaje'])} %</b>). Agentes registrados: {e(cob['agentes_registrados'])}.</p>"]
     sin = cob.get("sin_agente", [])
     con_acc = [x for x in sin if x["accionables"]]
@@ -430,7 +433,7 @@ def estado_de(ev: Optional[dict], ip: str, fuente: str, clave: str) -> str:
 def _chip(texto: str) -> str:
     if not texto:
         return ""
-    color = NARANJO if texto == "nuevo" else ("#8A5A00" if texto == "reaparece" else "#666")
+    color = ALERTA if texto == "nuevo" else ("#8A5A00" if texto == "reaparece" else "#666")
     return (f" <span style='font-size:10px;font-weight:700;color:{color};border:1px solid {color};"
             f"border-radius:8px;padding:0 5px;white-space:nowrap'>{e(texto)}</span>")
 
@@ -444,12 +447,12 @@ def franja_estados_correo(ev: Optional[dict]) -> str:
     """Cuatro contadores del día en el correo (reemplaza la franja de la Kill Chain)."""
     if not ev:
         return ""
-    datos = [("Escalando", len(ev["escalando"]), NARANJO if ev["escalando"] else "#9AA0A6"),
-             ("Nuevos", len(ev["nuevos"]) if ev.get("corridas_previas") else "—", PIZARRA),
-             ("Persistentes", len(ev["persistentes"]), PIZARRA),
+    datos = [("Escalando", len(ev["escalando"]), ALERTA if ev["escalando"] else "#94A3B8"),
+             ("Nuevos", len(ev["nuevos"]) if ev.get("corridas_previas") else "—", MARINO),
+             ("Persistentes", len(ev["persistentes"]), MARINO),
              ("No aparecen hoy", len(ev["resueltos"]), "#2e7d32")]
     celdas = "".join(
-        f"<td width='25%' style='width:25%;padding:0;'><div style='margin:0 3px;background:#F7F7F8;"
+        f"<td width='25%' style='width:25%;padding:0;'><div style='margin:0 3px;background:{CAJA};"
         f"border-radius:6px;text-align:center;padding:7px 2px;font-family:Arial,sans-serif;'>"
         f"<div style='font-size:18px;font-weight:700;color:{color};line-height:1'>{n}</div>"
         f"<div style='font-size:10.5px;color:#555;margin-top:3px'>{nombre}</div></div></td>"
@@ -512,12 +515,12 @@ def seccion_evolucion(cruce: Optional[dict]) -> str:
 def _color(fuerte: int, debil: int):
     """(fondo, texto) según los servidores que caen en la etapa o técnica."""
     if fuerte >= 2:
-        return NARANJO, "#fff"
+        return AZUL, "#fff"
     if fuerte == 1:
-        return "#EE9B72", "#fff"
+        return "#60A5FA", "#fff"
     if debil:
-        return "#FBE3D6", "#333"
-    return "#F2F3F4", "#9AA0A6"
+        return "#DBEAFE", "#1E3A8A"
+    return "#F1F5F9", "#94A3B8"
 
 
 def diagrama_kill_chain(cruce: Optional[dict], guia: bool = False) -> str:
@@ -565,8 +568,8 @@ def franja_kill_chain_correo(cruce: Optional[dict]) -> str:
             f"<div style='font-size:10px;font-weight:700;margin-top:4px;white-space:nowrap'>{i}. {corto}</div>"
             f"</div></td>")
     leyenda = (f"<div style='font-size:10px;color:#888;margin:4px 2px 0'>Número = servidores con patrón. "
-               f"<span style='color:{NARANJO}'>&#9632;</span> patrón fuerte · "
-               f"<span style='color:#F4C9B4'>&#9632;</span> solo señal débil. Detalle y ATT&amp;CK en el PDF.</div>")
+               f"<span style='color:{AZUL}'>&#9632;</span> patrón fuerte · "
+               f"<span style='color:#93C5FD'>&#9632;</span> solo señal débil. Detalle y ATT&amp;CK en el PDF.</div>")
     return ("<table role='presentation' width='100%' cellpadding='0' cellspacing='0' "
             "style='width:100%;table-layout:fixed;border-collapse:collapse;'><tr>" + "".join(celdas)
             + "</tr></table>" + leyenda)
@@ -591,7 +594,7 @@ def matriz_attack(cruce: Optional[dict]) -> str:
                          f"padding:3px 4px;margin-bottom:3px;font-size:7.5pt;line-height:1.2'>"
                          f"<b>{e(tid)}</b> {e(nombre)}{n}</div>")
         columnas.append(f"<td style='vertical-align:top;padding:0 2px;width:12.5%'>"
-                        f"<div style='background:{PIZARRA};color:#fff;font-size:7.5pt;font-weight:700;"
+                        f"<div style='background:{MARINO};color:#fff;font-size:7.5pt;font-weight:700;"
                         f"padding:4px;margin-bottom:3px;text-align:center'>{e(tactica)}</div>{''.join(filas)}</td>")
     return ("<table width='100%' cellpadding='0' cellspacing='0' style='border-collapse:collapse;"
             "table-layout:fixed;margin:4px 0 6px'><tr>" + "".join(columnas) + "</tr></table>")
@@ -620,18 +623,18 @@ def marco_correo(etiqueta: str, titulo: str, kpis: str, subtitulo: str, puntos: 
     return f"""<!DOCTYPE html>
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <style>{CSS_BASE}</style></head>
-<body style="background:#EEF0F2;margin:0;">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#EEF0F2;padding:20px 0;"><tr><td align="center">
+<body style="background:{FONDO};margin:0;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:{FONDO};padding:20px 0;"><tr><td align="center">
 <table role="presentation" width="640" cellpadding="0" cellspacing="0" style="max-width:640px;width:100%;background:#fff;border-radius:12px;overflow:hidden;">
-<tr><td style="background:#DF6738;"><img src="cid:{CID_ENCABEZADO}" alt="Encabezado" width="640"
+<tr><td style="background:{MARINO};"><img src="cid:{CID_ENCABEZADO}" alt="Encabezado" width="640"
   style="display:block;width:100%;max-width:640px;height:auto;border:0;"></td></tr>
 <tr><td style="padding:22px 26px 6px 26px;">
   <div style="font-size:12px;color:#888;text-transform:uppercase;letter-spacing:.06em;">{e(etiqueta)}</div>
-  <div style="font-size:21px;font-weight:700;color:{PIZARRA};margin-top:2px;">{e(titulo)}</div>
+  <div style="font-size:21px;font-weight:700;color:{MARINO};margin-top:2px;">{e(titulo)}</div>
 </td></tr>
 <tr><td style="padding:8px 20px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>{kpis}</tr></table></td></tr>
 <tr><td style="padding:10px 26px 0 26px;">
-  <div style="font-size:15px;font-weight:700;color:{NARANJO};margin-bottom:4px;">{e(subtitulo)}</div>
+  <div style="font-size:15px;font-weight:700;color:{AZUL};margin-bottom:4px;">{e(subtitulo)}</div>
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0">{lista}</table>
 </td></tr>
 <tr><td style="padding:16px 26px 22px 26px;">
@@ -642,8 +645,8 @@ def marco_correo(etiqueta: str, titulo: str, kpis: str, subtitulo: str, puntos: 
 
 
 def _kpi(valor, etiqueta, alerta=False) -> str:
-    color = NARANJO if alerta else PIZARRA
-    return (f"<td width='25%' style='padding:6px;'><div style='background:#F7F7F8;border-radius:10px;"
+    color = ALERTA if alerta else MARINO
+    return (f"<td width='25%' style='padding:6px;'><div style='background:{CAJA};border-radius:10px;"
             f"padding:14px 10px;text-align:center;'><div style='font-size:26px;font-weight:700;color:{color};"
             f"line-height:1.1;'>{e(valor)}</div><div style='font-size:11px;color:#666;margin-top:4px;'>"
             f"{e(etiqueta)}</div></div></td>")
@@ -787,13 +790,13 @@ def html_correo(fecha: str, problemas: list, estados: list, fw: Optional[dict],
              or "<tr><td style='padding:8px 0;font-size:13px;color:#2e7d32;'>Nada nuevo hoy.</td></tr>")
     ia = ""
     if analisis_ia:
-        ia = (f"<div style='margin-top:18px;padding:12px 14px;background:#F7F7F8;border-left:3px solid {PIZARRA};"
-              f"border-radius:6px;font-size:13px;'><b>Análisis asistido (IA local, verificar)</b><br>"
+        ia = (f"<div style='margin-top:18px;padding:12px 14px;background:{CAJA};border-left:3px solid {MARINO};"
+              f"border-radius:6px;font-size:13px;'><b>Análisis asistido por IA (verificar)</b><br>"
               f"<div style='margin-top:6px'>{md_a_html(analisis_ia, 'font-size:13px')}</div></div>")
     kc = ""
     if cruce and not cruce.get("error") and cruce.get("evolucion"):
         kc = (f"<tr><td style='padding:6px 24px 0 24px;'><div style='font-size:12px;font-weight:700;"
-              f"color:{PIZARRA};margin:0 0 2px 2px;'>Evolución respecto de días anteriores</div>"
+              f"color:{MARINO};margin:0 0 2px 2px;'>Evolución respecto de días anteriores</div>"
               f"{franja_estados_correo(cruce['evolucion'])}</td></tr>")
     pie = ("El detalle completo va en el PDF adjunto." if pdf_adjunto
            else "No se pudo generar el PDF: el detalle va a continuación.")
@@ -804,19 +807,19 @@ def html_correo(fecha: str, problemas: list, estados: list, fw: Optional[dict],
     return f"""<!DOCTYPE html>
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <style>{CSS_BASE}</style></head>
-<body style="background:#EEF0F2;margin:0;">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#EEF0F2;padding:20px 0;"><tr><td align="center">
+<body style="background:{FONDO};margin:0;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:{FONDO};padding:20px 0;"><tr><td align="center">
 <table role="presentation" width="640" cellpadding="0" cellspacing="0" style="max-width:640px;width:100%;background:#fff;border-radius:12px;overflow:hidden;">
-<tr><td style="background:#DF6738;"><img src="cid:{CID_ENCABEZADO}" alt="Encabezado" width="640"
+<tr><td style="background:{MARINO};"><img src="cid:{CID_ENCABEZADO}" alt="Encabezado" width="640"
   style="display:block;width:100%;max-width:640px;height:auto;border:0;"></td></tr>
 <tr><td style="padding:22px 26px 6px 26px;">
   <div style="font-size:12px;color:#888;text-transform:uppercase;letter-spacing:.06em;">Informe diario · {e(fecha)}</div>
-  <div style="font-size:21px;font-weight:700;color:{PIZARRA};margin-top:2px;">Monitoreo y seguridad</div>
+  <div style="font-size:21px;font-weight:700;color:{MARINO};margin-top:2px;">Monitoreo y seguridad</div>
 </td></tr>
 <tr><td style="padding:8px 20px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>{kpis}</tr></table></td></tr>
 {kc}
 <tr><td style="padding:10px 26px 0 26px;">
-  <div style="font-size:15px;font-weight:700;color:{NARANJO};margin-bottom:4px;">Requiere atención</div>
+  <div style="font-size:15px;font-weight:700;color:{AZUL};margin-bottom:4px;">Requiere atención</div>
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0">{lista}</table>
   {ia}
 </td></tr>
@@ -868,10 +871,10 @@ def md_a_html(texto: str, estilo_li: str = "") -> str:
 
 
 def seccion_ia(texto: str) -> str:
-    """Texto del modelo local en el PDF."""
+    """Texto del modelo de IA en el PDF."""
     cuerpo = md_a_html(texto)
-    return ("<p class='nota'>Generado por un modelo de lenguaje que corre en el equipo de la unidad "
-            "(los datos no salen de la red). Son sugerencias: verificar antes de actuar.</p>" + cuerpo)
+    return ("<p class='nota'>Generado por un modelo de lenguaje a partir del resumen del día y contrastado "
+            "con los datos. Son sugerencias: verificar antes de actuar.</p>" + cuerpo)
 
 
 def seccion_salud(cruce: Optional[dict]) -> str:
@@ -909,7 +912,7 @@ def html_pdf(fecha: str, problemas: list, estados: list, fw: Optional[dict], umb
     if cruce and not cruce.get("error") and seccion_evolucion(cruce):
         secciones.append(("Evolución: nuevo, escalando y persistente", seccion_evolucion(cruce)))
     if analisis_ia:
-        secciones.append(("Análisis asistido (IA local)", seccion_ia(analisis_ia)))
+        secciones.append(("Análisis asistido por IA", seccion_ia(analisis_ia)))
     if cruce:
         secciones.append(("Servidores con señales en firewall y en agente", seccion_cruce(cruce)))
         if not cruce.get("error"):
@@ -920,7 +923,7 @@ def html_pdf(fecha: str, problemas: list, estados: list, fw: Optional[dict], umb
     if seccion_salud(cruce):
         secciones.append(("Salud de los servidores (según agentes)", seccion_salud(cruce)))
     if fw:
-        secciones.append(("Firewall perimetral (Cluster C)", seccion_firewall(fw)))
+        secciones.append(("Firewall perimetral", seccion_firewall(fw)))
     if cruce and not cruce.get("error"):
         secciones.append(("Referencia: Kill Chain y MITRE ATT&CK del día", seccion_mapa(cruce)))
     secciones.append(("Consideraciones y limitaciones", consideraciones(umbrales)))

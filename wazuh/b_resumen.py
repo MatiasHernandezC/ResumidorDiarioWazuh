@@ -126,6 +126,14 @@ CAT_GRUPO = [("leakwatch", "fuga"), ("suricata", "ids"), ("webshell", "webshell"
              ("syscheck", "archivos"), ("authentication_success", "login")]
 SIN_TEXTO = {"fuga"}
 
+# --- reglas propias de la organización (configurar.py -> /etc/resumidor_wazuh.json) ---------
+# categorias_regla: {"ID": "categoria"}; categorias_grupo: [["grupo", "categoria"]] (con prioridad);
+# ignorar_reglas: IDs que se tratan como ruido; nivel_min: nivel mínimo de alerta a considerar.
+CAT_REGLA.update({str(k): str(v) for k, v in (_S.get("categorias_regla") or {}).items()})
+CAT_GRUPO = [(str(g), str(c)) for g, c in (_S.get("categorias_grupo") or [])] + CAT_GRUPO
+RUIDO_REGLAS |= {str(x) for x in _S.get("ignorar_reglas") or []}
+NIVEL_MIN = int(_S.get("nivel_min") or NIVEL_MIN)
+
 RE_NIVEL = re.compile(r'"rule":\s*\{"level":\s*(\d+)')
 RE_ID = re.compile(r'"id":\s*"(\d+)"')
 RE_IP = re.compile(r"^\d{1,3}(?:\.\d{1,3}){3}$")

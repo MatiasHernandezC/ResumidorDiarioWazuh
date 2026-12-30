@@ -248,18 +248,26 @@ report:
 agent_report:
   enabled: false                          # activar cuando b_resumen.py y sudoers estén instalados
   server: WazuhB
+  # servers: [WazuhB, WazuhB-worker1]      # clúster con varios nodos: se lee cada uno y se combinan
   command: sudo -n /usr/local/sbin/b_resumen.py
   timeout: 240
 
 # ============================================================================
-# IA LOCAL (Ollama en docker-compose; los datos no salen del equipo)
+# IA (por defecto local: Ollama en docker-compose, los datos no salen del equipo)
 # ============================================================================
 ia:
   enabled: false
+  proveedor: ollama                       # ollama | anthropic | openai (compatible)
   url: http://ollama:11434
   modelo: qwen2.5:7b                      # si falta RAM: qwen2.5:3b
   num_ctx: 8192
   timeout: 900                            # segundos; en CPU puede tardar varios minutos
+  # IA externa (envía las fichas seudonimizadas al proveedor):
+  # proveedor: anthropic
+  # modelo: claude-opus-5-5               # o claude-sonnet-5-5 / claude-haiku-5-5
+  # api_key: ${IA_API_KEY}                # definida en .env
+  # seudonimizar: true                    # reemplaza IP y nombres por IP_01 / SRV_01
+  # timeout: 180
 # ============================================================================
 # EXCEPCIONES DEL CRUCE (falsos positivos conocidos; ver excepciones.yml)
 # ============================================================================

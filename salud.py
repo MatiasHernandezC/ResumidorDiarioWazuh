@@ -1,6 +1,6 @@
 """Salud de los servidores según los agentes Wazuh (no seguridad: disponibilidad).
 
-Usa solo lo que ya entrega b_resumen.py (no cambia nada en el Cluster B):
+Usa solo lo que ya entrega b_resumen.py (no cambia nada en el Wazuh de agentes):
 - memoria agotada (OOM): el kernel mató un proceso para liberar memoria;
 - disco lleno: el agente reporta una partición al 100 % o "file system full";
 - agente perdiendo eventos: la cola del agente se llenó (hay huecos en el monitoreo);
@@ -73,23 +73,23 @@ def problemas(b: dict) -> list:
 
 
 def calidad_datos(b: Optional[dict], fw: Optional[dict] = None) -> list:
-    """Avisos si el resumen del Cluster B viene vacío, viejo o con errores (el informe quedaría incompleto)."""
+    """Avisos si el resumen del Wazuh de agentes viene vacío, viejo o con errores (el informe quedaría incompleto)."""
     if b is None:
         return []
     if b.get("error"):
-        return [f"Cluster B sin datos ({b['error']}): no hay cruce, cobertura ni salud de agentes"]
+        return [f"Wazuh de agentes sin datos ({b['error']}): no hay cruce, cobertura ni salud de agentes"]
     avisos = []
     leidas = int(b.get("leidas") or 0)
     if leidas == 0:
-        avisos.append(f"el Cluster B no leyó alertas en las últimas {b.get('horas', '?')} h (¿se detuvo el registro?)")
+        avisos.append(f"el Wazuh de agentes no leyó alertas en las últimas {b.get('horas', '?')} h (¿se detuvo el registro?)")
     malas = int((b.get("errores") or {}).get("lineas_malas") or 0)
     if leidas and malas > leidas * 0.01:
-        avisos.append(f"el Cluster B tuvo {malas} líneas ilegibles de {leidas}")
+        avisos.append(f"el Wazuh de agentes tuvo {malas} líneas ilegibles de {leidas}")
     if (b.get("errores") or {}).get("inventario") or not b.get("inventario"):
         avisos.append("inventario de agentes no disponible: cobertura y desconexiones no son confiables")
     gb, gf = _hora(b.get("generado", "")), _hora((fw or {}).get("generado", ""))
     if gb and gf and abs((gf - gb).total_seconds()) > 3 * 3600:
-        avisos.append(f"el resumen del Cluster B es de {b.get('generado')} y el del firewall de {fw.get('generado')}")
+        avisos.append(f"el resumen del Wazuh de agentes es de {b.get('generado')} y el del firewall de {fw.get('generado')}")
     return avisos
 
 
@@ -115,7 +115,7 @@ def _seguidos(con, fecha: str, ip: str, clave: str) -> int:
 def resumir(b: dict, ruta: Optional[str] = None, guardar: bool = False) -> dict:
     """Problemas de hoy + agentes recién desconectados; con ruta, marca cuántos días seguidos lleva cada uno."""
     if not b or b.get("error"):
-        return {"error": (b or {}).get("error", "sin datos del Cluster B"), "problemas": [],
+        return {"error": (b or {}).get("error", "sin datos del Wazuh de agentes"), "problemas": [],
                 "desconectados_total": None}
     fecha = str(b.get("generado", ""))[:10] or datetime.now().date().isoformat()
     lista = problemas(b)

@@ -72,7 +72,7 @@ class TestSalud(unittest.TestCase):
         c = {"servidores": [], "avisos_datos": avisos}
         self.assertIn("Datos incompletos", informe.atencion([], None, c)[0])
         self.assertTrue(informe.asunto("F", [], {"x": 1}, c).endswith("(datos incompletos)"))
-        self.assertIn("Cluster B sin datos", salud.calidad_datos({"error": "timeout"})[0])
+        self.assertIn("Wazuh de agentes sin datos", salud.calidad_datos({"error": "timeout"})[0])
 
     def test_sin_datos_b_no_rompe(self):
         r = salud.resumir({"error": "timeout"}, self.db, guardar=True)

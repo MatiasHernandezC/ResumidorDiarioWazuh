@@ -24,6 +24,7 @@ import sitio
 INDICE = "wazuh-alerts-*"
 AGENTE_FW = "003"
 ZONA_HORARIA = "America/Santiago"
+GRUPO_ACCIONABLE = "fw_accionable"
 SUJETO_DESTINO = {"intrusion", "exposicion", "ataque_recibido"}   # igual que fw_resumen.py
 MAX_SERVIDORES = 15
 MAX_CASOS = 10
@@ -76,7 +77,7 @@ def consulta_fw(ip: str, tema: str, reglas: list, desde: str, hasta: str) -> dic
 
 def consulta_fw_ip(ip: str, desde: str, hasta: str) -> dict:
     """Todo lo accionable del firewall que involucra la IP (origen o destino)."""
-    filtros = [{"term": {"agent.id": AGENTE_FW}}, {"term": {"rule.groups": "fw_accionable"}}, _rango(desde, hasta),
+    filtros = [{"term": {"agent.id": AGENTE_FW}}, {"term": {"rule.groups": GRUPO_ACCIONABLE}}, _rango(desde, hasta),
                {"bool": {"should": [{"term": {"data.srcip": ip}}, {"term": {"data.dstip": ip}}],
                          "minimum_should_match": 1}}]
     return _dsl(filtros, CAMPOS_FW, ["rule.description", "data.dstip", "data.dstport", "data.srcip"])
@@ -239,14 +240,14 @@ function copiar(id, btn) {
 </script>"""
 
 _CSS = """body{font-family:Arial,Helvetica,sans-serif;color:#222;max-width:960px;margin:24px auto;padding:0 16px;
-line-height:1.45;font-size:14px}h1{color:#C85427;font-size:22px;margin-bottom:2px}h2{color:#394049;font-size:17px;
-border-bottom:2px solid #DF6738;padding-bottom:3px;margin-top:30px}h3{font-size:15px;margin:18px 0 2px}
+line-height:1.45;font-size:14px}h1{color:#1D4ED8;font-size:22px;margin-bottom:2px}h2{color:#0B1B33;font-size:17px;
+border-bottom:2px solid #2563EB;padding-bottom:3px;margin-top:30px}h3{font-size:15px;margin:18px 0 2px}
 .ctx{color:#555;margin:0 0 6px}.q{border:1px solid #ddd;border-radius:6px;margin:6px 0 10px;overflow:hidden}
-.qh{background:#F2F3F5;padding:5px 10px;font-size:12px;display:flex;justify-content:space-between;align-items:center}
-.donde{font-weight:700;color:#394049}pre{margin:0;padding:10px;font-size:12px;overflow-x:auto;background:#fff}
-button{font-size:12px;padding:2px 10px;cursor:pointer;border:1px solid #394049;background:#fff;border-radius:4px}
-.ayuda{background:#F7F7F8;border-left:3px solid #394049;padding:10px 14px;border-radius:4px}
-.ayuda code{background:#fff;padding:0 3px}.indice a{color:#394049}"""
+.qh{background:#EEF2F7;padding:5px 10px;font-size:12px;display:flex;justify-content:space-between;align-items:center}
+.donde{font-weight:700;color:#0B1B33}pre{margin:0;padding:10px;font-size:12px;overflow-x:auto;background:#fff}
+button{font-size:12px;padding:2px 10px;cursor:pointer;border:1px solid #0B1B33;background:#fff;border-radius:4px}
+.ayuda{background:#F5F7FB;border-left:3px solid #0B1B33;padding:10px 14px;border-radius:4px}
+.ayuda code{background:#fff;padding:0 3px}.indice a{color:#0B1B33}"""
 
 
 def html_guia(fecha: str, fw: Optional[dict], cruce: Optional[dict]) -> str:

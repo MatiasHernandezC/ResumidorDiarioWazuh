@@ -1,4 +1,4 @@
-"""Cruce entre el firewall (Cluster C, fw_resumen.py) y los agentes (Cluster B, b_resumen.py).
+"""Cruce entre el firewall (fw_resumen.py) y los agentes (b_resumen.py).
 
 La unión es por IP del servidor. Los patrones son reglas explícitas: cada
 hallazgo dice qué evidencia del firewall y qué evidencia del agente lo activó,
@@ -67,6 +67,8 @@ PATRONES = [
 # P8 se basa en reglas de logs de acceso (100254, 100620-100625): intentos respondidos con 200,
 # no archivos plantados. Al 10-12-2026 eran 17 de 18 "patrones".
 DEBILES = {"P8"}
+# Patrones que la organización decidió no evaluar (config.yml -> sitio.patrones_desactivados)
+DESACTIVADOS = set()
 
 
 def _tema_util(tema: str, t: dict) -> bool:
@@ -181,6 +183,8 @@ def evaluar_patrones(fw_ip: dict, b_ip: dict) -> list:
     alertas = (b_ip or {}).get("alertas", [])
     hallados = []
     for pid, prio, nombre, fw_set, b_set, explicacion in PATRONES:
+        if pid in DESACTIVADOS:
+            continue
         ev_fw, ev_b = [], []
         for tema, t in temas.items():
             if tema not in fw_set or not _tema_util(tema, t):

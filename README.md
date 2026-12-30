@@ -7,6 +7,14 @@ consultas para el operador.
 Desarrollado y operado en producción en la unidad de monitoreo y ciberseguridad de una universidad
 chilena, sobre una arquitectura de dos clústeres Wazuh (firewall FortiGate y agentes de servidores).
 
+Funciona con cualquiera de estas topologías:
+
+| Topología | Ejemplo |
+|---|---|
+| **Dos Wazuh separados** | Un clúster recibe el syslog del firewall y otro los agentes, unidos o no con **Cross-Cluster Search (CCS)** |
+| **Un solo Wazuh** | Un manager que recibe el firewall y los agentes |
+| **Clúster con varios nodos** | Master y workers: se lee cada nodo y se combinan sus alertas (cada nodo guarda solo las de sus agentes) |
+
 ![Python](https://img.shields.io/badge/python-3.12-blue)
 ![Docker](https://img.shields.io/badge/docker-compose-2496ED)
 ![Licencia](https://img.shields.io/badge/licencia-MIT-green)
@@ -20,6 +28,8 @@ chilena, sobre una arquitectura de dos clústeres Wazuh (firewall FortiGate y ag
 - [Cómo funciona](#cómo-funciona)
 - [Requisitos](#requisitos)
 - [Instalación](#instalación)
+- [Inteligencia artificial](#inteligencia-artificial)
+- [Reglas propias de la organización](#reglas-propias-de-la-organización)
 - [Uso](#uso)
 - [Configuración](#configuración)
 - [Excepciones (falsos positivos)](#excepciones-falsos-positivos)
@@ -77,18 +87,18 @@ flowchart LR
         AG["b_resumen.py<br/>(solo lectura)"]
     end
     FW -- "SSH + sudo restringido<br/>JSON agregado" --> M
-    AG -- "SSH + sudo restringido<br/>JSON agregado" --> M
+    AG -- "SSH + sudo restringido<br/>JSON agregado (cada nodo)" --> M
     subgraph D["Docker"]
         M["monitor.py"] --> X["excepciones.py"] --> CR["cruce.py"]
         CR --> H["historial.py<br/>salud.py"]
-        H --> IA["ia.py<br/>(Ollama local)"]
+        H --> IA["ia.py<br/>(Ollama local o API externa)"]
         IA --> I["informe.py<br/>operador.py"]
     end
     I --> E["Correo + PDF + guía HTML"]
 ```
 
 1. **Recolección.** Un cron (`informe_diario.sh`, 06:00) ejecuta `monitor.py`. Este se conecta por
-   SSH a cada clúster y ejecuta un script de resumen. La cuenta SSH solo puede ejecutar ese script
+   SSH a cada clúster (y a cada nodo, si hay varios) y ejecuta un script de resumen. La cuenta SSH solo puede ejecutar ese script
    (regla `sudoers` sin argumentos). Los scripts devuelven **agregados**, nunca alertas crudas.
 2. **Excepciones.** Se descartan los falsos positivos documentados en `excepciones.yml`. Cada
    excepción tiene autor, motivo y fecha de vencimiento.
@@ -101,9 +111,10 @@ flowchart LR
 5. **Salud.** `salud.py` detecta en los agentes memoria agotada (OOM), discos llenos, colas de
    eventos saturadas y agentes que se desconectaron desde ayer. También valida la calidad de los
    datos recibidos.
-6. **IA local.** `ia.py` pide a un modelo en Ollama, dentro de la misma red Docker y sin salida
-   a internet, que redacte hipótesis. Las IP y técnicas que propone **se validan contra los datos**
-   y se descarta lo que no calza.
+6. **IA.** `ia.py` pide a un modelo que redacte hipótesis: por defecto uno local en Ollama, dentro de
+   la misma red Docker y sin salida a internet, o, si se configura, una API externa con los datos
+   seudonimizados. Las IP y técnicas que propone **se validan contra los datos** y se marca lo que
+   no calza.
 7. **Envío.** `informe.py`, `operador.py` y `notifier.py` arman el correo, el PDF y la guía. Si la
    red falla, reintentan cada 15 minutos hasta las 10:00. Los lunes, `semanal.py` agrega el resumen
    de la semana.
@@ -113,8 +124,9 @@ flowchart LR
 **Equipo que ejecuta la herramienta**
 
 - Docker y Docker Compose
-- Unos 8 GB de RAM libres para el modelo local (`qwen2.5:7b`), o 4 GB con `qwen2.5:3b`
-- Acceso SSH por llave a los dos servidores Wazuh
+- Para la IA local, unos 8 GB de RAM libres (`qwen2.5:7b`) o 4 GB (`qwen2.5:3b`). Con una IA externa
+  o sin IA no hace falta.
+- Un par de llaves SSH para la herramienta (el asistente puede crearlo) y acceso a los servidores Wazuh
 - Una cuenta SMTP para enviar correos (por ejemplo, Gmail con contraseña de aplicación)
 
 **Servidores Wazuh**
@@ -132,16 +144,20 @@ cd ResumidorDiarioWazuh
 python3 configurar.py
 ```
 
-Se abre en el navegador un asistente paso a paso. Pide:
+Se abre en el navegador un asistente paso a paso. Empieza con una guía de requisitos (equipo, servidores Wazuh, firewall y correo) y comprueba en vivo lo que necesita este equipo. Cada campo tiene una ayuda con ejemplos y se
+valida al escribir; no se puede avanzar con datos incompletos.
 
 | Paso | Qué pide |
 |---|---|
 | **Organización** | Nombre de la unidad, remitente visible, administrador y encargados |
 | **Correo** | Servidor SMTP (con ajustes para Gmail y Microsoft 365), cuenta, contraseña de aplicación y destinatarios. Puede enviar un correo de prueba |
-| **Servidores Wazuh** | IP, usuario y puerto SSH de cada clúster (o de uno solo), llave SSH e ID del agente del firewall. Puede probar la conexión y si `sudo` ya permite los scripts |
+| **Servidores Wazuh** | Topología (dos Wazuh / CCS, o uno solo), IP, usuario y puerto de cada servidor, nodos workers del clúster, llave SSH (con botón para generarla) e ID del agente del firewall |
 | **Redes** | Redes propias y de usuarios en CIDR, interfaces del firewall donde viven los servidores |
-| **Horario e informe** | Hora de envío y límite de reintentos, zona horaria, adjuntos, retención, IA local y encabezado con el logo propio |
-| **Revisar y guardar** | Resumen de todo antes de escribir |
+| **Horario e informe** | Hora de envío y límite de reintentos, zona horaria, adjuntos, retención y encabezado con el logo propio |
+| **Inteligencia artificial** | Detecta la RAM, CPU, disco y GPU del equipo y recomienda un modelo local, o permite usar una API externa (ver [Inteligencia artificial](#inteligencia-artificial)) |
+| **Avanzado** (opcional) | Muestra qué reglas revisa cada script y cómo se correlacionan, y permite agregar las reglas propias de la organización |
+| **Revisar y guardar** | Resumen de todo, con avisos de lo que conviene revisar |
+| **Instalar** | Instala todo lo necesario, tarea por tarea (ver abajo) |
 
 Al guardar, el asistente escribe:
 
@@ -150,8 +166,29 @@ Al guardar, el asistente escribe:
 - `despliegue/`, con lo necesario para los servidores Wazuh: `resumidor_wazuh.json`, los `sudoers` ya
   completados, la línea del cron y un `PASOS.md` con los comandos exactos para terminar.
 
+**Instalación desde el asistente.** Después de guardar, el último paso puede hacer el despliegue
+completo. Cada tarea se ejecuta solo al pulsar su botón y muestra su salida en vivo:
+
+- **En cada servidor Wazuh** (y en cada nodo):
+  1. Confirmas la huella SSH del servidor.
+  2. Revisas el script exacto que se ejecutará y marcas «Autorizo estos cambios».
+  3. El instalador entra con tu cuenta de administración (llave o contraseña, más la de `sudo` si
+     hace falta). Crea el usuario de monitoreo si no existe y agrega la llave pública de la
+     herramienta. Instala los scripts en `/usr/local/sbin`, valida los `sudoers` con `visudo -cf`
+     antes de instalarlos y copia `/etc/resumidor_wazuh.json`. Respalda lo que ya existía
+     (`.bak-FECHA`) y al final comprueba que el usuario de monitoreo puede ejecutar los scripts.
+
+  Las credenciales de administración se usan solo durante la instalación y no se guardan en ningún
+  archivo.
+- **En este equipo:** construye y levanta los contenedores, descarga el modelo de IA local, programa
+  el cron y hace una prueba final con `--probar-cruce`. Si Docker necesita `sudo`, muestra los
+  comandos para ejecutarlos a mano.
+
+Quien prefiera hacerlo a mano tiene los mismos pasos en `despliegue/PASOS.md`.
+
 El asistente solo usa la biblioteca estándar de Python y escucha únicamente en `127.0.0.1`, con un
-token aleatorio en la URL. La contraseña nunca vuelve al navegador. En un servidor sin escritorio:
+token aleatorio en la URL. Las contraseñas y la API key nunca vuelven al navegador. En un servidor
+sin escritorio:
 
 ```bash
 ssh -L 8765:127.0.0.1:8765 usuario@servidor    # desde tu equipo
@@ -162,6 +199,10 @@ Para cambiar la configuración más adelante, vuelve a ejecutar el asistente: se
 valores actuales.
 
 ### Opción B: configuración manual
+
+Con un solo Wazuh, instala ambos scripts en el mismo servidor y usa el mismo `server` en
+`firewall_report` y `agent_report`. Si es un clúster, instala `b_resumen.py` en cada nodo y
+lístalos en `agent_report.servers`.
 
 #### 1. Clonar y preparar la configuración
 
@@ -222,12 +263,74 @@ sudo docker-compose exec ollama ollama pull qwen2.5:7b
 sudo crontab -e
 # Informe diario: prepara a las 06:00, el correo sale a las 08:00
 0 6 * * * HOST_REF=IP_DEL_WAZUH_FIREWALL /ruta/a/ResumidorDiarioWazuh/informe_diario.sh
+# Si el equipo estaba apagado o suspendido a las 06:00: al encender y cada hora, hasta las 22:00
+@reboot sleep 180 && HOST_REF=IP_DEL_WAZUH_FIREWALL /ruta/a/ResumidorDiarioWazuh/informe_diario.sh --pendiente
+5 7-22 * * * HOST_REF=IP_DEL_WAZUH_FIREWALL /ruta/a/ResumidorDiarioWazuh/informe_diario.sh --pendiente
 ```
+
+Con `--pendiente` el script solo corre si el informe de hoy aún no salió (lo registra en
+`logs/.ultimo_envio`), así que nunca envía dos veces el mismo día. El resumen semanal sale con el
+primer informe de cada semana: el lunes o, si ese día el equipo estaba apagado, el día que se recupere.
 
 `HOST_REF` es el servidor que se usa para comprobar la red antes de cada intento.
 `informe_diario.sh` espera a que haya red, evita corridas simultáneas (`flock`), reintenta hasta
-las 10:00, rota su log sobre 5 MB y los lunes envía el resumen semanal. La hora de envío y el
+las 10:00 y rota su log sobre 5 MB. La hora de envío y el
 límite de reintentos se ajustan al inicio del script.
+
+## Inteligencia artificial
+
+La sección de hipótesis del informe se puede generar de tres formas:
+
+| Modo | Dónde corre | Datos que salen de la organización |
+|---|---|---|
+| **Local** (por defecto) | Ollama, en un contenedor sin puertos publicados ni salida a internet | Ninguno |
+| **Externa** | Claude (API de Anthropic) o cualquier API compatible con OpenAI | Las fichas de los servidores con patrón, **seudonimizadas** |
+| **Sin IA** | — | Ninguno. El informe se envía igual, sin esa sección |
+
+- **Recomendación según el equipo.** El asistente lee la RAM libre, los núcleos, el disco y la GPU.
+  Con eso propone `qwen2.5:14b`, `7b` o `3b`, o sugiere una IA externa si el equipo no alcanza.
+- **Seudonimización.** Con una IA externa, antes de enviar se reemplazan las IP y los nombres de
+  servidores por alias (`IP_01`, `SRV_01`). La respuesta se restituye antes de validarla. Se puede
+  desactivar, pero el asistente lo advierte.
+- **API key.** Se guarda solo en `.env` (`IA_API_KEY`) y `config.yml` la referencia como
+  `${IA_API_KEY}`. El asistente exige confirmar el envío externo y permite probar la llave con una
+  pregunta mínima, sin datos del informe.
+
+```yaml
+ia:
+  enabled: true
+  proveedor: anthropic          # ollama | anthropic | openai
+  modelo: claude-opus-5-5
+  api_key: ${IA_API_KEY}
+  seudonimizar: true
+```
+
+## Reglas propias de la organización
+
+Los scripts clasifican las alertas en **temas** (firewall) y **categorías** (agentes), por ID de
+regla o por grupo. Los patrones del cruce combinan ambos. Los valores por defecto incluyen las reglas
+estándar de Wazuh y reglas propias del despliegue original (IDs `100xxx`, grupos `fw_<tema>` y
+`fw_accionable`). Si tu organización usa otras reglas, el paso **Avanzado** del asistente muestra la
+tabla completa y permite:
+
+- Agregar IDs propios a cada tema del firewall o categoría de agentes.
+- Cambiar el grupo que marca las alertas «accionables» del firewall, o usar un nivel mínimo.
+- Ignorar reglas ruidosas y ajustar el nivel mínimo de los agentes.
+- Desactivar patrones de correlación que no aplican (por ejemplo, P8 si no hay servidores web).
+
+Lo de los scripts se guarda en `/etc/resumidor_wazuh.json` de cada servidor. Los patrones
+desactivados quedan en `config.yml` (`sitio.patrones_desactivados`). A mano:
+
+```json
+{
+  "temas_regla": {"200100": "intrusion"},
+  "grupo_accionable": "mis_alertas_criticas",
+  "nivel_accionable": 10,
+  "categorias_regla": {"300500": "webshell"},
+  "ignorar_reglas": ["531"],
+  "nivel_min": 7
+}
+```
 
 ## Uso
 
@@ -266,13 +369,13 @@ Todas las consultas son de solo lectura.
 
 | Sección | Para qué sirve |
 |---|---|
-| `sitio` | Organización, remitente, administrador, redes de usuarios, agente del firewall y zona horaria |
+| `sitio` | Organización, remitente, administrador, redes de usuarios, agente del firewall, zona horaria y patrones desactivados |
 | `email` | Servidor SMTP y destinatarios. Las credenciales se leen de `.env` |
 | `servers` | Servidores Wazuh accesibles por SSH (host, usuario, llave) |
 | `firewall_report` | Servidor y comando del resumen del firewall |
-| `agent_report` | Servidor y comando del resumen de agentes |
+| `agent_report` | Servidor (o lista `servers`, uno por nodo del clúster) y comando del resumen de agentes |
 | `report` | PDF, retención de copias (`retencion_dias`), guía del operador (`guia_operador`), encargados |
-| `ia` | URL de Ollama, modelo, contexto y tiempo máximo |
+| `ia` | Proveedor (`ollama`, `anthropic`, `openai`), modelo, URL, API key, seudonimización y tiempo máximo |
 | `excepciones` | Ruta del archivo de excepciones |
 | `database` | Ruta del historial SQLite |
 
@@ -284,6 +387,7 @@ Variables de entorno (`.env`):
 | `EMAIL_PASSWORD` | Contraseña SMTP (en Gmail, una contraseña de aplicación) |
 | `EMAIL_ADDRESS` | Dirección remitente |
 | `SSH_DIR`, `SSH_KEY` | Carpeta y nombre de la llave SSH que se monta en el contenedor |
+| `IA_API_KEY` | Solo con IA externa |
 
 ## Excepciones (falsos positivos)
 
@@ -311,14 +415,15 @@ Para validar los cambios sin enviar correo, usa `--probar-cruce`.
 
 ```
 .
-├── configurar.py           # Asistente web de configuración (paso a paso)
+├── configurar.py           # Asistente web de configuración e instalación (paso a paso)
 ├── monitor.py              # Punto de entrada y orquestación (CLI)
 ├── sitio.py                # Datos de la organización (sección `sitio` de config.yml)
+├── nodos.py                # Combina los resúmenes de varios nodos de un clúster
 ├── cruce.py                # Patrones P1–P8 firewall × agente, Kill Chain y ATT&CK
 ├── excepciones.py          # Carga y validación de falsos positivos
 ├── historial.py            # Señales diarias en SQLite: nuevo / persistente / escalando / resuelto
 ├── salud.py                # Salud de servidores y calidad de los datos recibidos
-├── ia.py                   # Análisis con modelo local (Ollama) y validación de sus respuestas
+├── ia.py                   # Análisis con IA (Ollama o API externa), seudonimización y validación
 ├── informe.py              # Correo diario y PDF (WeasyPrint)
 ├── operador.py             # Guía HTML con consultas para Wazuh Dev Tools
 ├── semanal.py              # Resumen semanal
@@ -351,8 +456,12 @@ Directorios que se generan en tiempo de ejecución y **no** se versionan: `datab
   de resumen, sin argumentos. Los scripts no modifican reglas, agentes ni índices.
 - **Datos mínimos.** Los scripts envían agregados por IP y regla. Además ocultan usuarios,
   contraseñas, tokens y otros datos personales antes de que salgan del servidor.
-- **IA sin salida a internet.** Ollama corre en la red interna de Docker, sin puertos publicados.
-  Ningún dato de alertas se envía a servicios externos.
+- **IA local por defecto.** Ollama corre en la red interna de Docker, sin puertos publicados, y
+  ningún dato de alertas sale de la organización. Una IA externa es opcional, exige confirmación
+  explícita y seudonimiza IP y nombres de servidores.
+- **Cambios en los servidores solo con autorización.** El instalador muestra el script exacto,
+  pide confirmar la huella SSH y una autorización por servidor, valida los `sudoers` y respalda lo
+  que reemplaza.
 - **Sin datos de la institución en el código.** La red propia y las zonas del firewall se configuran
   por servidor. Las pruebas usan rangos reservados (RFC 2544 / RFC 5737) y nombres ficticios.
 - **Secretos fuera del repositorio.** `.env`, `config.yml`, `excepciones.yml`, el historial, los
@@ -372,7 +481,8 @@ Las pruebas usan datos sintéticos y no necesitan acceso a Wazuh ni a SMTP.
 ## Autor
 
 **Matías Hernández C.** — Monitoreo y ciberseguridad.
-GitHub: [@MatiasHernandezC](https://github.com/MatiasHernandezC)
+GitHub: [@MatiasHernandezC](https://github.com/MatiasHernandezC)  
+LinkedIn: [linkedin.com/in/matias-hernandez-canales](https://www.linkedin.com/in/matias-hernandez-canales)
 
 ## Licencia
 

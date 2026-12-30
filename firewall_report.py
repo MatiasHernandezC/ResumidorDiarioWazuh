@@ -1,4 +1,4 @@
-"""Resumen diario del firewall (Cluster C) para el correo de monitoreo.
+"""Resumen diario del firewall para el correo de monitoreo.
 
 Ejecuta /usr/local/sbin/fw_resumen.py en el clúster Wazuh del firewall vía SSH + `sudo -n` y convierte
 el JSON en una sección HTML. Todo texto que viene de los logs se escapa: URLs,
